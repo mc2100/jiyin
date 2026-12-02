@@ -30,8 +30,9 @@ derivative work and is distributed under the same license.
 - M1: core skeleton, lyrics, and the local source (scan, tags, covers, library) — done.
 - M2: playback engine (rodio, queue, shuffle/repeat, radio feed, streaming cache, remote
   sources, ReplayGain) — done.
-- M3: main interface — the window, sidebar, home page and player bar — started on GPUI
-  Kit; album, artist, playlist and search pages still to come.
+- M3: main interface on GPUI Kit — the window, sidebar with search, home, browse, album,
+  artist, playlist and search pages, and a player bar scrubbed and turned up by dragging —
+  done.
 - M4: Now Playing and stage.
 - M5: platform integration.
 - M6: extension points and theming.
