@@ -1,5 +1,57 @@
-//! What the views share: the palette and the measurements MyGo Music uses, so
-//! the port looks like it. The GPUI views arrive with M3.
+//! The views: what MyGo Music's `internal/app` draws, on GPUI Kit.
+//!
+//! M3 brings the window itself: the sidebar of sources and their navigation,
+//! the page it opens with, and the player bar under it. What is still to come
+//! is called out where it would go:
+//!
+//! * search, album, artist, playlist and station pages — M3, next slice;
+//! * the Now Playing page, lyrics and the stage — M4;
+//! * tray, media keys and notifications — M5;
+//! * themes, layout and player bar items from extensions — M6.
+
+mod app_view;
+mod home;
+mod player_bar;
+mod sidebar;
+
+pub use app_view::AppView;
+
+use gpui_kit::*;
+
+/// A song's time, as `m:ss` or `h:mm:ss`.
+pub(crate) fn clock(milliseconds: i64) -> String {
+    let seconds = milliseconds.max(0) / 1000;
+    let (hours, minutes, seconds) = (seconds / 3600, (seconds / 60) % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
+    }
+}
+
+/// A picture's image source: a path for what is on this machine, a URL for
+/// what a source serves.
+pub(crate) fn artwork(url: &str) -> ImageSource {
+    if let Ok(parsed) = url::Url::parse(url) {
+        if parsed.scheme() == "file" {
+            if let Ok(path) = parsed.to_file_path() {
+                return ImageSource::from(path);
+            }
+        }
+    }
+    ImageSource::from(url.to_string())
+}
+
+/// Which page the content shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Route {
+    /// The source's own front page.
+    Home,
+    /// One of the source's pages, by the name in a navigation item.
+    Browse(String),
+    /// The listener's liked songs.
+    Liked,
+}
 
 /// The colors of the app, light and dark, from `ui_kit.go`.
 #[derive(Debug, Clone, Copy)]

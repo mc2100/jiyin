@@ -8,5 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+gpui-kit = { path = "../../../gpui-kit-main/gpui-kit-main/crates/kit" }
 jiyin-core.workspace = true
+jiyin-player.workspace = true
+url.workspace = true
 jiyin-lyrics.workspace = true

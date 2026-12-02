@@ -1,0 +1,23 @@
+//! The app's window: MyGo Music's main view on GPUI Kit.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use gpui_kit::*;
+
+fn main() {
+    let data_dir = jiyin_platform::data_dir();
+    let app = jiyin_app::App::load(data_dir.join("plugins"), data_dir);
+    let sources = app.sources.clone();
+    let player = app.player.clone();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::AllAssets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, {
+                let sources = sources.clone();
+                let player = player.clone();
+                move |_, cx| cx.new(|cx| jiyin_ui::AppView::new(sources.clone(), player.clone(), cx))
+            })
+            .expect("Failed to open the window");
+        });
+}
