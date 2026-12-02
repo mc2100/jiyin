@@ -1,5 +1,5 @@
 //! The player bar: what is playing, the controls, the progress through it and
-//! the volume. Scrubbing by dragging comes with the Now Playing page in M4.
+//! the volume. The bar is scrubbed by pressing or dragging on it.
 
 use crate::{artwork, clock, AppView, PLAYER_BAR_HEIGHT};
 use gpui_kit::assets::IconName;
@@ -8,6 +8,9 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 use jiyin_core::Track;
 use jiyin_player::{Repeat, Snapshot};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
 
 pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
     let theme = cx.theme().clone();
@@ -62,9 +65,9 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
                                     |player| player.next(),
                                 )),
                         )
-                        .child(progress(&snapshot, &theme)),
+                        .child(progress(&snapshot, &theme, cx)),
                 )
-                .child(right_controls(&snapshot, &view.player, &theme)),
+                .child(right_controls(&snapshot, view, &theme, cx)),
         )
 }
 
@@ -136,7 +139,7 @@ fn track_info(track: Option<&Track>, theme: &Theme) -> Div {
         )
 }
 
-fn progress(snapshot: &Snapshot, theme: &Theme) -> Div {
+fn progress(snapshot: &Snapshot, theme: &Theme, cx: &mut Context<AppView>) -> Div {
     let total = snapshot.duration.as_millis() as i64;
     let position = (snapshot.position.as_millis() as i64).min(total);
     let ratio = if total > 0 {
@@ -144,6 +147,11 @@ fn progress(snapshot: &Snapshot, theme: &Theme) -> Div {
     } else {
         0.0
     };
+    let duration = snapshot.duration;
+    let bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
+    let down_bounds = bounds.clone();
+    let move_bounds = bounds.clone();
+    let paint_bounds = bounds;
     h_flex()
         .w_full()
         .gap_2()
@@ -156,16 +164,51 @@ fn progress(snapshot: &Snapshot, theme: &Theme) -> Div {
         )
         .child(
             div()
+                .id("seek-track")
+                .relative()
                 .flex_1()
-                .h(px(4.))
-                .rounded_full()
-                .bg(theme.muted)
+                .h(px(16.))
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |view, event: &MouseDownEvent, _, _| {
+                        if let Some(area) = down_bounds.get() {
+                            seek(view, duration, ratio_at(event.position, area));
+                        }
+                    }),
+                )
+                .on_mouse_move(cx.listener(move |view, event: &MouseMoveEvent, _, _| {
+                    if event.dragging() {
+                        if let Some(area) = move_bounds.get() {
+                            seek(view, duration, ratio_at(event.position, area));
+                        }
+                    }
+                }))
                 .child(
                     div()
-                        .h_full()
+                        .w_full()
+                        .h(px(4.))
                         .rounded_full()
-                        .bg(theme.primary)
-                        .w(relative(ratio)),
+                        .bg(theme.muted)
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded_full()
+                                .bg(theme.primary)
+                                .w(relative(ratio)),
+                        ),
+                )
+                .child(
+                    canvas(
+                        move |area, _, _| paint_bounds.set(Some(area)),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .size_full(),
                 ),
         )
         .child(
@@ -176,14 +219,38 @@ fn progress(snapshot: &Snapshot, theme: &Theme) -> Div {
         )
 }
 
-fn right_controls(snapshot: &Snapshot, player: &jiyin_player::Player, theme: &Theme) -> Div {
+/// Where on a bar a pointer is, 0 to 1.
+fn ratio_at(position: Point<Pixels>, area: Bounds<Pixels>) -> f32 {
+    let width = f32::from(area.size.width);
+    if width <= 0.0 {
+        return 0.0;
+    }
+    ((f32::from(position.x) - f32::from(area.origin.x)) / width).clamp(0.0, 1.0)
+}
+
+/// Seeks to a place in the track, by the fraction of it.
+fn seek(view: &AppView, duration: Duration, ratio: f32) {
+    let millis = duration.as_millis() as f32 * ratio;
+    view.player.seek(Duration::from_millis(millis as u64));
+}
+
+fn right_controls(
+    snapshot: &Snapshot,
+    view: &AppView,
+    theme: &Theme,
+    cx: &mut Context<AppView>,
+) -> Div {
     let repeat_icon = match snapshot.repeat {
         Repeat::Off => IconName::RepeatOff,
         Repeat::All => IconName::Repeat,
         Repeat::One => IconName::Repeat1,
     };
-    let shuffle_player = player.clone();
-    let repeat_player = player.clone();
+    let shuffle_player = view.player.clone();
+    let repeat_player = view.player.clone();
+    let bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
+    let down_bounds = bounds.clone();
+    let move_bounds = bounds.clone();
+    let paint_bounds = bounds;
     h_flex()
         .w(px(220.))
         .flex_shrink_0()
@@ -215,16 +282,53 @@ fn right_controls(snapshot: &Snapshot, player: &jiyin_player::Player, theme: &Th
                 )
                 .child(
                     div()
+                        .id("volume-track")
+                        .relative()
                         .w(px(80.))
-                        .h(px(4.))
-                        .rounded_full()
-                        .bg(theme.muted)
+                        .h(px(16.))
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |view, event: &MouseDownEvent, _, _| {
+                                if let Some(area) = down_bounds.get() {
+                                    view.player.set_volume(ratio_at(event.position, area));
+                                }
+                            }),
+                        )
+                        .on_mouse_move(cx.listener(
+                            move |view, event: &MouseMoveEvent, _, _| {
+                                if event.dragging() {
+                                    if let Some(area) = move_bounds.get() {
+                                        view.player.set_volume(ratio_at(event.position, area));
+                                    }
+                                }
+                            },
+                        ))
                         .child(
                             div()
-                                .h_full()
+                                .w_full()
+                                .h(px(4.))
                                 .rounded_full()
-                                .bg(theme.foreground)
-                                .w(relative(snapshot.volume)),
+                                .bg(theme.muted)
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .rounded_full()
+                                        .bg(theme.foreground)
+                                        .w(relative(snapshot.volume)),
+                                ),
+                        )
+                        .child(
+                            canvas(
+                                move |area, _, _| paint_bounds.set(Some(area)),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .top(px(0.))
+                            .left(px(0.))
+                            .size_full(),
                         ),
                 ),
         )
