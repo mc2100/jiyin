@@ -174,6 +174,9 @@ fn route_title(route: &Route) -> &str {
         Route::Home => "Home",
         Route::Browse(page) => page,
         Route::Liked => "Liked",
+        Route::Album(_) => "Album",
+        Route::Artist(_) => "Artist",
+        Route::Playlist(_) => "Playlist",
     }
 }
 

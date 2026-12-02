@@ -2,21 +2,37 @@
 //! page, and what the source answered for it.
 
 use crate::{home, player_bar, sidebar, Route};
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use jiyin_core::{Browse, Section, Source};
+use jiyin_core::{AlbumPage, ArtistPage, Browse, Playlist, Section, Source, Track};
 use jiyin_player::Player;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// What a source answered for the page showing.
+pub(crate) enum PageData {
+    Browse(Browse),
+    Album(AlbumPage),
+    Artist(ArtistPage),
+    Playlist(Playlist),
+}
 
 pub struct AppView {
     pub(crate) sources: Vec<Arc<dyn Source>>,
     pub(crate) player: Player,
     pub(crate) active: usize,
     pub(crate) route: Route,
-    pub(crate) page: Option<Browse>,
+    pub(crate) page: Option<PageData>,
     pub(crate) loading: bool,
     pub(crate) error: String,
+    /// The pages before this one, the last first.
+    history: Vec<Route>,
+    /// The pages back left.
+    forward: Vec<Route>,
+    /// Which of an artist's page lists: their songs, or their albums.
+    pub(crate) artist_tab: usize,
     /// Which ask is the latest, for an older answer not to land.
     pub(crate) generation: u64,
     _ticker: Task<()>,
@@ -40,6 +56,9 @@ impl AppView {
             page: None,
             loading: false,
             error: String::new(),
+            history: Vec::new(),
+            forward: Vec::new(),
+            artist_tab: 0,
             generation: 0,
             _ticker: ticker,
         };
@@ -58,17 +77,61 @@ impl AppView {
         }
         self.active = index;
         self.route = Route::Home;
+        self.history.clear();
+        self.forward.clear();
         self.load(cx);
         cx.notify();
     }
 
+    /// Opens a page, remembering the one before for the back button.
     pub fn go(&mut self, route: Route, cx: &mut Context<Self>) {
         if self.route == route {
             return;
         }
+        self.history.push(std::mem::replace(&mut self.route, route));
+        self.forward.clear();
+        self.after_navigate(cx);
+    }
+
+    /// Shows a page in place, as a tab of one does: nothing to go back to.
+    pub(crate) fn show(&mut self, route: Route, cx: &mut Context<Self>) {
+        if self.route == route {
+            return;
+        }
         self.route = route;
+        self.after_navigate(cx);
+    }
+
+    fn after_navigate(&mut self, cx: &mut Context<Self>) {
+        self.artist_tab = 0;
         self.load(cx);
         cx.notify();
+    }
+
+    pub(crate) fn can_go_back(&self) -> bool {
+        !self.history.is_empty()
+    }
+
+    pub(crate) fn can_go_forward(&self) -> bool {
+        !self.forward.is_empty()
+    }
+
+    /// Goes to the page before, as a back button does.
+    pub fn back(&mut self, cx: &mut Context<Self>) {
+        let Some(previous) = self.history.pop() else {
+            return;
+        };
+        self.forward.push(std::mem::replace(&mut self.route, previous));
+        self.after_navigate(cx);
+    }
+
+    /// Goes to the page back left, as a forward button does.
+    pub fn go_forward(&mut self, cx: &mut Context<Self>) {
+        let Some(next) = self.forward.pop() else {
+            return;
+        };
+        self.history.push(std::mem::replace(&mut self.route, next));
+        self.after_navigate(cx);
     }
 
     /// Asks the source for the page, off the UI thread.
@@ -103,23 +166,34 @@ impl AppView {
     }
 }
 
-fn load_page(source: &dyn Source, route: &Route) -> Result<Browse, String> {
+fn load_page(source: &dyn Source, route: &Route) -> Result<PageData, String> {
     let reason = |error: jiyin_core::SourceError| error.reason_text().to_string();
     match route {
-        Route::Home => source.home().map_err(reason),
-        Route::Browse(page) => source.browse(page).map_err(reason),
+        Route::Home => source.home().map(PageData::Browse).map_err(reason),
+        Route::Browse(page) => source.browse(page).map(PageData::Browse).map_err(reason),
         Route::Liked => {
             let page = source.liked(0).map_err(reason)?;
-            Ok(Browse {
+            Ok(PageData::Browse(Browse {
                 title: Some("Liked Songs".into()),
                 sections: vec![Section {
                     tracks: page.tracks,
                     ..Section::default()
                 }],
                 ..Browse::default()
-            })
+            }))
         }
+        Route::Album(id) => source.album(id).map(PageData::Album).map_err(reason),
+        Route::Artist(id) => source.artist(id).map(PageData::Artist).map_err(reason),
+        Route::Playlist(id) => source.playlist(id).map(PageData::Playlist).map_err(reason),
     }
+}
+
+/// The first track of a list that can play, or 0.
+pub(crate) fn first_playable(tracks: &[Track]) -> usize {
+    tracks
+        .iter()
+        .position(|track| !track.unavailable)
+        .unwrap_or(0)
 }
 
 impl Render for AppView {
@@ -133,8 +207,45 @@ impl Render for AppView {
                     .flex_1()
                     .min_h_0()
                     .child(sidebar::render(self, cx))
-                    .child(home::render(self, cx)),
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(page_top(self, cx))
+                            .child(home::render(self, cx)),
+                    ),
             )
             .child(player_bar::render(self, cx))
     }
+}
+
+/// The strip over a page: back and forward once there is anywhere to go.
+fn page_top(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
+    let back = view.can_go_back();
+    let forward = view.can_go_forward();
+    h_flex()
+        .h(px(40.))
+        .w_full()
+        .flex_shrink_0()
+        .px_4()
+        .items_center()
+        .gap_1()
+        .when(back, |row| {
+            row.child(
+                Button::new("back")
+                    .ghost()
+                    .icon(gpui_kit::assets::IconName::ArrowLeft)
+                    .on_click(cx.listener(|view, _, _, cx| view.back(cx))),
+            )
+        })
+        .when(forward, |row| {
+            row.child(
+                Button::new("forward")
+                    .ghost()
+                    .icon(gpui_kit::assets::IconName::ArrowRight)
+                    .on_click(cx.listener(|view, _, _, cx| view.go_forward(cx))),
+            )
+        })
+        .into_any_element()
 }

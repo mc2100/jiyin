@@ -10,11 +10,13 @@
 //! * themes, layout and player bar items from extensions — M6.
 
 mod app_view;
+mod detail;
 mod home;
 mod player_bar;
 mod sidebar;
 
 pub use app_view::AppView;
+pub(crate) use app_view::{first_playable, PageData};
 
 use gpui_kit::*;
 
@@ -51,6 +53,12 @@ pub enum Route {
     Browse(String),
     /// The listener's liked songs.
     Liked,
+    /// An album, by its ID at the source.
+    Album(String),
+    /// An artist, by their ID at the source.
+    Artist(String),
+    /// A playlist, by its ID at the source.
+    Playlist(String),
 }
 
 /// The colors of the app, light and dark, from `ui_kit.go`.

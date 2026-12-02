@@ -1,35 +1,36 @@
-//! The content pane: the page's heading and its sections, as a source
-//! answered them. Sections of songs play; cards open their page in M4.
+//! The content pane: the page the route names, as the source answered it.
+//! Sections of songs play; cards open the page of what they show.
 
-use crate::{artwork, clock, AppView, PAGE_PAD};
+use crate::{artwork, clock, detail, AppView, PageData, Route, PAGE_PAD};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use jiyin_core::{Album, Section, Track};
+use jiyin_core::{Album, Browse, Section, Track};
 use jiyin_player::Player;
 
 pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
     let theme = cx.theme().clone();
     let mut children: Vec<AnyElement> = Vec::new();
-    if let Some(page) = &view.page {
-        children.push(heading(page.title.clone(), page.subtitle.clone(), &theme));
-        for section in &page.sections {
-            children.push(section_view(section, &view.player, &theme));
-        }
-        if page.sections.is_empty() {
-            children.push(notice("Nothing here yet.", &theme));
-        }
-    } else if view.loading {
-        children.push(notice("Loading…", &theme));
-    } else if !view.error.is_empty() {
-        children.push(notice(&view.error, &theme));
+    match &view.page {
+        Some(PageData::Browse(page)) => browse_children(page, view, &theme, cx, &mut children),
+        Some(PageData::Album(page)) => children.push(detail::album(page, view, &theme, cx)),
+        Some(PageData::Artist(page)) => children.push(detail::artist(page, view, &theme, cx)),
+        Some(PageData::Playlist(page)) => children.push(detail::playlist(page, view, &theme, cx)),
+        None if view.loading => children.push(notice("Loading…", &theme)),
+        None if !view.error.is_empty() => children.push(notice(&view.error, &theme)),
+        None => {}
     }
+    scroll_page(children)
+}
+
+fn scroll_page(children: Vec<AnyElement>) -> AnyElement {
     v_flex()
         .flex_1()
         .min_w_0()
-        .h_full()
+        .min_h_0()
         .px(px(PAGE_PAD))
         .py_6()
         .gap_8()
@@ -38,7 +39,27 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
         .into_any_element()
 }
 
-fn heading(title: Option<String>, subtitle: Option<String>, theme: &Theme) -> AnyElement {
+fn browse_children(
+    page: &Browse,
+    view: &AppView,
+    theme: &Theme,
+    cx: &mut Context<AppView>,
+    children: &mut Vec<AnyElement>,
+) {
+    children.push(heading(page.title.clone(), page.subtitle.clone(), theme));
+    for section in &page.sections {
+        children.push(section_view(section, view, theme, cx));
+    }
+    if page.sections.is_empty() {
+        children.push(notice("Nothing here yet.", theme));
+    }
+}
+
+pub(crate) fn heading(
+    title: Option<String>,
+    subtitle: Option<String>,
+    theme: &Theme,
+) -> AnyElement {
     v_flex()
         .gap_1()
         .child(
@@ -57,27 +78,54 @@ fn heading(title: Option<String>, subtitle: Option<String>, theme: &Theme) -> An
         .into_any_element()
 }
 
-fn section_view(section: &Section, player: &Player, theme: &Theme) -> AnyElement {
+fn section_view(
+    section: &Section,
+    view: &AppView,
+    theme: &Theme,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
     let mut children: Vec<AnyElement> = Vec::new();
     if let Some(title) = &section.title {
+        let more = section.more_page.clone();
         children.push(
-            div()
-                .text_lg()
-                .font_semibold()
-                .text_color(theme.foreground)
-                .child(title.clone())
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .text_lg()
+                        .font_semibold()
+                        .text_color(theme.foreground)
+                        .child(title.clone()),
+                )
+                .children(more.map(|page| {
+                    let route = Route::Browse(page);
+                    Button::new(SharedString::from(format!("more-{title}")))
+                        .text()
+                        .label("See All")
+                        .on_click(cx.listener(move |view, _, _, cx| view.go(route.clone(), cx)))
+                }))
                 .into_any_element(),
         );
     }
     if !section.tracks.is_empty() {
-        children.push(track_list(&section.tracks, player, theme));
+        children.push(track_list(&section.tracks, &view.player, theme));
     }
     if !section.albums.is_empty() {
         children.push(card_row(
             section
                 .albums
                 .iter()
-                .map(|album| album_card(album, theme))
+                .map(|album| {
+                    let opened = clickable(
+                        format!("album-{}", album.id),
+                        Route::Album(album.id.clone()),
+                        album_card(album, theme),
+                        cx,
+                    );
+                    opened
+                })
                 .collect(),
         ));
     }
@@ -87,13 +135,18 @@ fn section_view(section: &Section, player: &Player, theme: &Theme) -> AnyElement
                 .artists
                 .iter()
                 .map(|artist| {
-                    card(
-                        artist.image_url.as_deref(),
-                        &artist.name,
-                        None,
-                        px(112.),
-                        true,
-                        theme,
+                    clickable(
+                        format!("artist-{}", artist.id),
+                        Route::Artist(artist.id.clone()),
+                        card(
+                            artist.image_url.as_deref(),
+                            &artist.name,
+                            None,
+                            px(112.),
+                            true,
+                            theme,
+                        ),
+                        cx,
                     )
                 })
                 .collect(),
@@ -105,13 +158,59 @@ fn section_view(section: &Section, player: &Player, theme: &Theme) -> AnyElement
                 .playlists
                 .iter()
                 .map(|playlist| {
+                    clickable(
+                        format!("playlist-{}", playlist.id),
+                        Route::Playlist(playlist.id.clone()),
+                        card(
+                            playlist.image_url.as_deref(),
+                            &playlist.name,
+                            playlist.owner.as_deref(),
+                            px(160.),
+                            false,
+                            theme,
+                        ),
+                        cx,
+                    )
+                })
+                .collect(),
+        ));
+    }
+    if !section.shows.is_empty() {
+        children.push(card_row(
+            section
+                .shows
+                .iter()
+                .map(|show| {
                     card(
-                        playlist.image_url.as_deref(),
-                        &playlist.name,
-                        playlist.owner.as_deref(),
+                        show.image_url.as_deref(),
+                        &show.name,
+                        show.publisher.as_deref(),
                         px(160.),
                         false,
                         theme,
+                    )
+                })
+                .collect(),
+        ));
+    }
+    if !section.links.is_empty() {
+        children.push(card_row(
+            section
+                .links
+                .iter()
+                .map(|link| {
+                    clickable(
+                        format!("link-{}", link.page),
+                        Route::Browse(link.page.clone()),
+                        card(
+                            link.image_url.as_deref(),
+                            &link.title,
+                            link.subtitle.as_deref(),
+                            px(160.),
+                            false,
+                            theme,
+                        ),
+                        cx,
                     )
                 })
                 .collect(),
@@ -127,29 +226,52 @@ fn section_view(section: &Section, player: &Player, theme: &Theme) -> AnyElement
 
 fn card_row(cards: Vec<AnyElement>) -> AnyElement {
     h_flex()
+        .flex_wrap()
         .gap_4()
         .children(cards)
         .into_any_element()
 }
 
-fn album_card(album: &Album, theme: &Theme) -> AnyElement {
+pub(crate) fn clickable(
+    id: String,
+    route: Route,
+    child: AnyElement,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
+    div()
+        .id(SharedString::from(id))
+        .cursor_pointer()
+        .on_click(cx.listener(move |view, _, _, cx| view.go(route.clone(), cx)))
+        .child(child)
+        .into_any_element()
+}
+
+pub(crate) fn album_card(album: &Album, theme: &Theme) -> AnyElement {
     let artists = album
         .artists
         .iter()
         .map(|artist| artist.name.as_str())
         .collect::<Vec<_>>()
         .join(", ");
+    let mut meta: Vec<&str> = Vec::new();
+    if !artists.is_empty() {
+        meta.push(&artists);
+    }
+    if let Some(released) = album.released.as_deref().filter(|year| year.len() >= 4) {
+        meta.push(&released[..4]);
+    }
+    let meta = meta.join(" · ");
     card(
         album.image_url.as_deref(),
         &album.name,
-        (!artists.is_empty()).then_some(artists.as_str()),
+        Some(&meta),
         px(160.),
         false,
         theme,
     )
 }
 
-fn card(
+pub(crate) fn card(
     image: Option<&str>,
     title: &str,
     subtitle: Option<&str>,
@@ -191,7 +313,7 @@ fn card(
                 .text_color(theme.foreground)
                 .child(title.to_string()),
         )
-        .children(subtitle.map(|subtitle| {
+        .children(subtitle.filter(|subtitle| !subtitle.is_empty()).map(|subtitle| {
             div()
                 .w_full()
                 .truncate()
@@ -202,7 +324,7 @@ fn card(
         .into_any_element()
 }
 
-fn track_list(tracks: &[Track], player: &Player, theme: &Theme) -> AnyElement {
+pub(crate) fn track_list(tracks: &[Track], player: &Player, theme: &Theme) -> AnyElement {
     let rows: Vec<AnyElement> = tracks
         .iter()
         .enumerate()
@@ -232,6 +354,7 @@ fn track_row(
         .rounded(theme.radius)
         .cursor_pointer()
         .hover(move |row| row.bg(hover))
+        .when(track.unavailable, |row| row.opacity(0.42))
         .child(
             div()
                 .w(px(24.))
@@ -276,7 +399,7 @@ fn track_row(
         .into_any_element()
 }
 
-fn notice(message: &str, theme: &Theme) -> AnyElement {
+pub(crate) fn notice(message: &str, theme: &Theme) -> AnyElement {
     div()
         .py_8()
         .text_sm()
