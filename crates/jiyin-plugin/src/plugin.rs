@@ -640,6 +640,14 @@ impl Source for Plugin {
     fn remote_use(&self, device_id: &str) -> Result<(), SourceError> {
         self.call_none("remoteUse", Some(serde_json::json!({"deviceId": device_id})))
     }
+
+    fn played(&self, track: jiyin_core::Track) {
+        if self.exports.contains("played") {
+            if let Err(err) = self.call_none("played", Some(serde_json::json!({"id": track.id}))) {
+                eprintln!("plugin {}: played: {err}", self.manifest.info.id);
+            }
+        }
+    }
 }
 
 impl jiyin_core::Recorder for Plugin {

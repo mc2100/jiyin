@@ -28,7 +28,8 @@ derivative work and is distributed under the same license.
 
 - M0: plugin compatibility (manifest, discovery, QuickJS runtime, host API) — done.
 - M1: core skeleton, lyrics, and the local source (scan, tags, covers, library) — done.
-- M2: playback engine.
+- M2: playback engine (rodio, queue, shuffle/repeat, radio feed, streaming cache, remote
+  sources, ReplayGain) — done.
 - M3: main interface.
 - M4: Now Playing and stage.
 - M5: platform integration.

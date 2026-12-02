@@ -46,6 +46,7 @@ url = "2"
 regex = "1"
 rquickjs = { version = "0.15", features = ["array-buffer"] }
 ureq = { version = "2", features = ["json"] }
+rodio = { version = "0.23", default-features = false, features = ["playback", "mp3", "flac", "vorbis", "wav", "mp4"] }
 md-5 = "0.10"
 aes = "0.8"
 hex = "0.4"

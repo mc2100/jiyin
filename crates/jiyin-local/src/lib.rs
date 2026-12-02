@@ -688,8 +688,8 @@ impl Source for Local {
     }
 }
 
-impl Recorder for Local {
-    fn played(&self, track: Track) {
+impl Local {
+    fn record_played(&self, track: Track) {
         if track.id.is_empty() {
             return;
         }
@@ -702,6 +702,12 @@ impl Recorder for Local {
             },
             true,
         );
+    }
+}
+
+impl Recorder for Local {
+    fn played(&self, track: Track) {
+        self.record_played(track);
     }
 }
 

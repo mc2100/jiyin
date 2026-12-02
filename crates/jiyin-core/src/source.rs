@@ -217,4 +217,8 @@ pub trait Source: Send + Sync {
     fn remote_use(&self, _device_id: &str) -> SourceResult<()> {
         Err(SourceError::unsupported("remoteUse"))
     }
+
+    /// Told what the listener played, for a source that keeps a Recent of its
+    /// own. One that keeps that in a service needn't.
+    fn played(&self, _track: Track) {}
 }
