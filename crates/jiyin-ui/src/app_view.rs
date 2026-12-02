@@ -3,10 +3,13 @@
 
 use crate::{home, player_bar, sidebar, Route};
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use jiyin_core::{AlbumPage, ArtistPage, Browse, Playlist, Section, Source, Track};
+use jiyin_core::{
+    AlbumPage, ArtistPage, Browse, Playlist, SearchKind, SearchResult, Section, Source, Track,
+};
 use jiyin_player::Player;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,6 +20,7 @@ pub(crate) enum PageData {
     Album(AlbumPage),
     Artist(ArtistPage),
     Playlist(Playlist),
+    Search(SearchResult),
 }
 
 pub struct AppView {
@@ -33,13 +37,30 @@ pub struct AppView {
     forward: Vec<Route>,
     /// Which of an artist's page lists: their songs, or their albums.
     pub(crate) artist_tab: usize,
+    /// What is typed in the search field atop the sidebar.
+    pub(crate) search: Entity<InputState>,
+    _search_subscription: Subscription,
     /// Which ask is the latest, for an older answer not to land.
     pub(crate) generation: u64,
     _ticker: Task<()>,
 }
 
 impl AppView {
-    pub fn new(sources: Vec<Arc<dyn Source>>, player: Player, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        sources: Vec<Arc<dyn Source>>,
+        player: Player,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+        let subscription = cx.subscribe_in(&search, window, |view, state, event, _, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                let query = state.read(cx).value().trim().to_string();
+                if !query.is_empty() {
+                    view.search(query, cx);
+                }
+            }
+        });
         let ticker = cx.spawn(async move |this, cx| loop {
             cx.background_executor()
                 .timer(Duration::from_millis(250))
@@ -59,6 +80,8 @@ impl AppView {
             history: Vec::new(),
             forward: Vec::new(),
             artist_tab: 0,
+            search,
+            _search_subscription: subscription,
             generation: 0,
             _ticker: ticker,
         };
@@ -125,6 +148,21 @@ impl AppView {
         self.after_navigate(cx);
     }
 
+    /// Searches for what was typed, of the kind last searched for.
+    pub(crate) fn search(&mut self, query: String, cx: &mut Context<Self>) {
+        let kind = match &self.route {
+            Route::Search { kind, .. } => *kind,
+            _ => SearchKind::Tracks,
+        };
+        let route = Route::Search { query, kind };
+        if route == self.route {
+            self.load(cx);
+            cx.notify();
+            return;
+        }
+        self.go(route, cx);
+    }
+
     /// Goes to the page back left, as a forward button does.
     pub fn go_forward(&mut self, cx: &mut Context<Self>) {
         let Some(next) = self.forward.pop() else {
@@ -185,6 +223,10 @@ fn load_page(source: &dyn Source, route: &Route) -> Result<PageData, String> {
         Route::Album(id) => source.album(id).map(PageData::Album).map_err(reason),
         Route::Artist(id) => source.artist(id).map(PageData::Artist).map_err(reason),
         Route::Playlist(id) => source.playlist(id).map(PageData::Playlist).map_err(reason),
+        Route::Search { query, kind } => source
+            .search(query, *kind, 0)
+            .map(PageData::Search)
+            .map_err(reason),
     }
 }
 

@@ -3,6 +3,7 @@
 
 use crate::{AppView, Route, SIDEBAR_WIDTH};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
@@ -62,6 +63,12 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
                         .truncate()
                         .child(info.name),
                 ),
+        )
+        .child(
+            div()
+                .px_3()
+                .pb_2()
+                .child(Input::new(&view.search).w_full()),
         )
         .child(navigation_list)
         .child(
@@ -177,6 +184,7 @@ fn route_title(route: &Route) -> &str {
         Route::Album(_) => "Album",
         Route::Artist(_) => "Artist",
         Route::Playlist(_) => "Playlist",
+        Route::Search { .. } => "Search Results",
     }
 }
 

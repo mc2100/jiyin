@@ -1,7 +1,7 @@
 //! The content pane: the page the route names, as the source answered it.
 //! Sections of songs play; cards open the page of what they show.
 
-use crate::{artwork, clock, detail, AppView, PageData, Route, PAGE_PAD};
+use crate::{artwork, clock, detail, search, AppView, PageData, Route, PAGE_PAD};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
@@ -19,6 +19,7 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
         Some(PageData::Album(page)) => children.push(detail::album(page, view, &theme, cx)),
         Some(PageData::Artist(page)) => children.push(detail::artist(page, view, &theme, cx)),
         Some(PageData::Playlist(page)) => children.push(detail::playlist(page, view, &theme, cx)),
+        Some(PageData::Search(result)) => children.push(search::render(result, view, &theme, cx)),
         None if view.loading => children.push(notice("Loading…", &theme)),
         None if !view.error.is_empty() => children.push(notice(&view.error, &theme)),
         None => {}

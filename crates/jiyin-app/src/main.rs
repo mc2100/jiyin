@@ -16,7 +16,9 @@ fn main() {
             gpui_kit::open_window(WindowOptions::default(), cx, {
                 let sources = sources.clone();
                 let player = player.clone();
-                move |_, cx| cx.new(|cx| jiyin_ui::AppView::new(sources.clone(), player.clone(), cx))
+                move |window, cx| {
+                    cx.new(|cx| jiyin_ui::AppView::new(sources.clone(), player.clone(), window, cx))
+                }
             })
             .expect("Failed to open the window");
         });

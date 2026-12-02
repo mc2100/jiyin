@@ -13,12 +13,14 @@ mod app_view;
 mod detail;
 mod home;
 mod player_bar;
+mod search;
 mod sidebar;
 
 pub use app_view::AppView;
 pub(crate) use app_view::{first_playable, PageData};
 
 use gpui_kit::*;
+use jiyin_core::SearchKind;
 
 /// A song's time, as `m:ss` or `h:mm:ss`.
 pub(crate) fn clock(milliseconds: i64) -> String {
@@ -59,6 +61,8 @@ pub enum Route {
     Artist(String),
     /// A playlist, by its ID at the source.
     Playlist(String),
+    /// What a source found for a query, of one kind.
+    Search { query: String, kind: SearchKind },
 }
 
 /// The colors of the app, light and dark, from `ui_kit.go`.
