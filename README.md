@@ -26,8 +26,8 @@ derivative work and is distributed under the same license.
 
 ## Status
 
-- M0: plugin compatibility (manifest, discovery, QuickJS runtime, host API) — in progress.
-- M1: core skeleton and local source.
+- M0: plugin compatibility (manifest, discovery, QuickJS runtime, host API) — done.
+- M1: core skeleton, lyrics, and the local source (scan, tags, covers, library) — done.
 - M2: playback engine.
 - M3: main interface.
 - M4: Now Playing and stage.

@@ -21,7 +21,7 @@ impl App {
             .map(Arc::new)
             .collect();
         let mut sources: Vec<Arc<dyn Source>> = Vec::new();
-        sources.push(Arc::new(Local::default()));
+        sources.push(Arc::new(Local::new(data_dir.join("local"))));
         for plugin in &plugins {
             sources.push(plugin.clone());
         }
