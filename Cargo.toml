@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+# The application and its UI are built on demand; everything else is portable.
+default-members = [
+    "crates/jiyin-core",
+    "crates/jiyin-lyrics",
+    "crates/jiyin-plugin",
+    "crates/jiyin-player",
+    "crates/jiyin-local",
+    "crates/jiyin-speech",
+    "crates/jiyin-platform",
+]
+members = [
+    "crates/jiyin-core",
+    "crates/jiyin-lyrics",
+    "crates/jiyin-plugin",
+    "crates/jiyin-player",
+    "crates/jiyin-local",
+    "crates/jiyin-speech",
+    "crates/jiyin-platform",
+    "crates/jiyin-ui",
+    "crates/jiyin-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+jiyin-core = { path = "crates/jiyin-core" }
+jiyin-lyrics = { path = "crates/jiyin-lyrics" }
+jiyin-plugin = { path = "crates/jiyin-plugin" }
+jiyin-player = { path = "crates/jiyin-player" }
+jiyin-local = { path = "crates/jiyin-local" }
+jiyin-speech = { path = "crates/jiyin-speech" }
+jiyin-platform = { path = "crates/jiyin-platform" }
+jiyin-ui = { path = "crates/jiyin-ui" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+url = "2"
+regex = "1"
+rquickjs = { version = "0.15", features = ["array-buffer"] }
+ureq = { version = "2", features = ["json"] }
+md-5 = "0.10"
+aes = "0.8"
+hex = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

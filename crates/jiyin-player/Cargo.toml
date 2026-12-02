@@ -1,0 +1,13 @@
+[package]
+name = "jiyin-player"
+description = "The queue and the playback engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiyin-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "jiyin-lyrics"
+description = "LRC parsing, timed lines and word timing for the player and its stage."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiyin-core.workspace = true

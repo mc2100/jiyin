@@ -1,0 +1,11 @@
+[package]
+name = "jiyin-platform"
+description = "What the app asks of the desktop: tray, media keys, notifications, one instance."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+

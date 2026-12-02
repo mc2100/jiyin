@@ -1,0 +1,35 @@
+# jiyin
+
+A native desktop music player in Rust, built on GPUI Kit. It is a faithful port of
+[MyGo Music](https://github.com/egoist/mygo-music) (Go, MyGo UI): the same architecture, the
+same plugin API and plugin community, and the same interface and interaction model, with room
+reserved for features this port has not built yet.
+
+## Why AGPL-3.0
+
+MyGo Music is licensed AGPL-3.0. This project translates its architecture and code, so it is a
+derivative work and is distributed under the same license.
+
+## Workspace
+
+| Crate | Purpose |
+| --- | --- |
+| `jiyin-core` | Music models and the `Source` trait, mirroring `internal/music/music.go` |
+| `jiyin-plugin` | JavaScript plugin runtime, manifests, installs and the community index |
+| `jiyin-player` | Queue, playback engine and audio cache |
+| `jiyin-local` | The built-in local-file source |
+| `jiyin-lyrics` | LRC parsing, timed lines and word timing |
+| `jiyin-speech` | Podcast captions (interface reserved) |
+| `jiyin-ui` | Shared views and theme tokens |
+| `jiyin-platform` | Tray, media keys, notifications, single instance |
+| `jiyin-app` | The application: state, routing and windows |
+
+## Status
+
+- M0: plugin compatibility (manifest, discovery, QuickJS runtime, host API) — in progress.
+- M1: core skeleton and local source.
+- M2: playback engine.
+- M3: main interface.
+- M4: Now Playing and stage.
+- M5: platform integration.
+- M6: extension points and theming.

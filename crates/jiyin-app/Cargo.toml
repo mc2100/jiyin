@@ -1,0 +1,18 @@
+[package]
+name = "jiyin-app"
+description = "The application: state, routing and windows, on GPUI Kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiyin-core.workspace = true
+jiyin-lyrics.workspace = true
+jiyin-plugin.workspace = true
+jiyin-player.workspace = true
+jiyin-local.workspace = true
+jiyin-platform.workspace = true
+jiyin-speech.workspace = true
+jiyin-ui.workspace = true

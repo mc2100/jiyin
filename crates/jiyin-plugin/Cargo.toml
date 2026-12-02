@@ -1,0 +1,22 @@
+[package]
+name = "jiyin-plugin"
+description = "Runs music source plugins written for MyGo Music: manifests, sandbox, host API and installs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiyin-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+url.workspace = true
+rquickjs.workspace = true
+ureq.workspace = true
+md-5.workspace = true
+aes.workspace = true
+hex.workspace = true
+zip.workspace = true

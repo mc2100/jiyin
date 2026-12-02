@@ -1,0 +1,12 @@
+[package]
+name = "jiyin-ui"
+description = "Shared views and the design tokens of the music player."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiyin-core.workspace = true
+jiyin-lyrics.workspace = true
