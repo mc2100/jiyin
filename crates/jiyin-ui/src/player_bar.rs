@@ -29,7 +29,16 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
                 .px_4()
                 .gap_4()
                 .items_center()
-                .child(track_info(snapshot.track.as_ref(), &theme))
+                .child(
+                    div()
+                        .id("open-now-playing")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.now_playing = true;
+                            cx.notify();
+                        }))
+                        .child(track_info(snapshot.track.as_ref(), &theme)),
+                )
                 .child(
                     v_flex()
                         .flex_1()
@@ -139,7 +148,11 @@ fn track_info(track: Option<&Track>, theme: &Theme) -> Div {
         )
 }
 
-fn progress(snapshot: &Snapshot, theme: &Theme, cx: &mut Context<AppView>) -> Div {
+pub(crate) fn progress(
+    snapshot: &Snapshot,
+    theme: &Theme,
+    cx: &mut Context<AppView>,
+) -> Div {
     let total = snapshot.duration.as_millis() as i64;
     let position = (snapshot.position.as_millis() as i64).min(total);
     let ratio = if total > 0 {

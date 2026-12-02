@@ -12,6 +12,7 @@
 mod app_view;
 mod detail;
 mod home;
+mod now_playing;
 mod player_bar;
 mod search;
 mod sidebar;

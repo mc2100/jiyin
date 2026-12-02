@@ -1,7 +1,7 @@
 //! The window's state and its content pane: which source is showing, which
 //! page, and what the source answered for it.
 
-use crate::{home, player_bar, sidebar, Route};
+use crate::{home, now_playing, player_bar, sidebar, Route};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::*;
@@ -37,6 +37,8 @@ pub struct AppView {
     forward: Vec<Route>,
     /// Which of an artist's page lists: their songs, or their albums.
     pub(crate) artist_tab: usize,
+    /// The Now Playing page covers the window.
+    pub(crate) now_playing: bool,
     /// What is typed in the search field atop the sidebar.
     pub(crate) search: Entity<InputState>,
     _search_subscription: Subscription,
@@ -80,6 +82,7 @@ impl AppView {
             history: Vec::new(),
             forward: Vec::new(),
             artist_tab: 0,
+            now_playing: false,
             search,
             _search_subscription: subscription,
             generation: 0,
@@ -242,6 +245,7 @@ impl Render for AppView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         v_flex()
+            .relative()
             .size_full()
             .bg(theme.background)
             .child(
@@ -259,6 +263,9 @@ impl Render for AppView {
                     ),
             )
             .child(player_bar::render(self, cx))
+            .when(self.now_playing, |root| {
+                root.child(now_playing::render(self, cx))
+            })
     }
 }
 
