@@ -6,6 +6,10 @@ use gpui_kit::*;
 
 fn main() {
     let data_dir = jiyin_platform::data_dir();
+    // Another copy already runs: this one leaves before touching anything.
+    let Some(_instance) = jiyin_platform::single_instance() else {
+        return;
+    };
     let app = jiyin_app::App::load(data_dir.join("plugins"), data_dir);
     let sources = app.sources.clone();
     let player = app.player.clone();
