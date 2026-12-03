@@ -16,6 +16,16 @@ fn main() {
     let app = jiyin_app::App::load(data_dir.join("plugins"), data_dir);
     let sources = app.sources.clone();
     let player = app.player.clone();
+    // The keyboard's play keys drive the same player the window does, held
+    // until the app quits.
+    let _media_keys = {
+        let player = player.clone();
+        jiyin_platform::media_keys(move |key| match key {
+            jiyin_platform::MediaKey::PlayPause => player.toggle_play(),
+            jiyin_platform::MediaKey::Next => player.next(),
+            jiyin_platform::MediaKey::Previous => player.prev(),
+        })
+    };
     gpui_kit::application()
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {

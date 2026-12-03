@@ -235,6 +235,152 @@ fn reveal_in_folder(path: &Path) -> Result<(), String> {
         .map_err(|error| format!("{error}"))
 }
 
+/// A key on the keyboard that plays music, wherever the listener is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaKey {
+    PlayPause,
+    Next,
+    Previous,
+}
+
+/// The media keys, held for as long as this lives: letting it go gives them
+/// back to the desktop.
+#[derive(Debug)]
+pub struct MediaKeys {
+    #[cfg(windows)]
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(windows)]
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(windows)]
+impl Drop for MediaKeys {
+    fn drop(&mut self) {
+        self.stop
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Takes the media keys for `handler`, which runs on a thread of its own.
+/// `None` where the desktop does not give them up, or another app holds them:
+/// the app still plays, just not from the keyboard's keys.
+pub fn media_keys(handler: impl Fn(MediaKey) + Send + 'static) -> Option<MediaKeys> {
+    #[cfg(windows)]
+    {
+        return keys::take(Box::new(handler));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = handler;
+        None
+    }
+}
+
+#[cfg(windows)]
+mod keys {
+    use super::{MediaKey, MediaKeys};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    const WM_HOTKEY: u32 = 0x0312;
+    const PM_REMOVE: u32 = 0x0001;
+
+    const VK_MEDIA_NEXT_TRACK: u32 = 0xB0;
+    const VK_MEDIA_PREV_TRACK: u32 = 0xB1;
+    const VK_MEDIA_PLAY_PAUSE: u32 = 0xB3;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
+    /// The message a thread's queue hands over. It is `MSG`, which Windows
+    /// leaves to the caller to declare.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Msg {
+        window: isize,
+        message: u32,
+        w_param: usize,
+        l_param: isize,
+        time: u32,
+        point: Point,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn RegisterHotKey(window: isize, id: i32, modifiers: u32, key: u32) -> i32;
+        fn UnregisterHotKey(window: isize, id: i32) -> i32;
+        fn PeekMessageW(
+            message: *mut Msg,
+            window: isize,
+            first: u32,
+            last: u32,
+            remove: u32,
+        ) -> i32;
+    }
+
+    pub(super) fn take(handler: Box<dyn Fn(MediaKey) + Send>) -> Option<MediaKeys> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let running = stop.clone();
+        let (ready, taken) = std::sync::mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name("jiyin-media-keys".into())
+            .spawn(move || {
+                let wanted = [
+                    (1, VK_MEDIA_PLAY_PAUSE, MediaKey::PlayPause),
+                    (2, VK_MEDIA_NEXT_TRACK, MediaKey::Next),
+                    (3, VK_MEDIA_PREV_TRACK, MediaKey::Previous),
+                ];
+                let mut held = Vec::new();
+                for (id, key, action) in wanted {
+                    // A key another app holds stays its own: the rest still work.
+                    if unsafe { RegisterHotKey(0, id, 0, key) } != 0 {
+                        held.push((id, action));
+                    }
+                }
+                let _ = ready.send(!held.is_empty());
+                if held.is_empty() {
+                    return;
+                }
+                let mut message = Msg::default();
+                while !running.load(Ordering::Relaxed) {
+                    if unsafe { PeekMessageW(&mut message, 0, 0, 0, PM_REMOVE) } != 0 {
+                        if message.message == WM_HOTKEY {
+                            let id = message.w_param as i32;
+                            if let Some((_, action)) =
+                                held.iter().find(|(held_id, _)| *held_id == id)
+                            {
+                                handler(*action);
+                            }
+                        }
+                    } else {
+                        // Nothing to read: wait a moment rather than spin.
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                }
+                for (id, _) in &held {
+                    unsafe { UnregisterHotKey(0, *id) };
+                }
+            })
+            .ok()?;
+        if taken.recv().unwrap_or(false) {
+            Some(MediaKeys {
+                stop,
+                thread: Some(thread),
+            })
+        } else {
+            let _ = thread.join();
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,5 +396,12 @@ mod tests {
         let missing = std::env::temp_dir().join("jiyin-platform-nothing-is-here");
         assert!(open_path(&missing).is_err());
         assert!(reveal(&missing).is_err());
+    }
+
+    #[test]
+    fn media_keys_are_held_and_given_back() {
+        // Whether this desktop gives them up depends on what else runs; taking
+        // them and letting them go must not hang either way.
+        drop(media_keys(|_| {}));
     }
 }
