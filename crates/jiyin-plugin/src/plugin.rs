@@ -126,12 +126,8 @@ impl Plugin {
 
         let main_path = dir.join(&manifest.main);
         let source = std::fs::read_to_string(&main_path)?;
-        if manifest.main.to_ascii_lowercase().ends_with(".ts") {
-            return Err(PluginError::Message(format!(
-                "{}: TypeScript plugins aren't supported yet; ship its JavaScript",
-                main_path.display()
-            )));
-        }
+        let source = crate::typescript::to_javascript(&main_path, &source)
+            .map_err(|e| PluginError::Message(format!("{}: {e}", main_path.display())))?;
         compile_only(&source, main_path.to_string_lossy().as_ref())
             .map_err(|e| PluginError::Message(format!("{}: {e}", main_path.display())))?;
         let exports = Arc::new(exports_from_source(&source));

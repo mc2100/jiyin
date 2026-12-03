@@ -15,7 +15,7 @@ derivative work and is distributed under the same license.
 | Crate | Purpose |
 | --- | --- |
 | `jiyin-core` | Music models and the `Source` trait, mirroring `internal/music/music.go` |
-| `jiyin-plugin` | JavaScript plugin runtime, manifests, installs and the community index |
+| `jiyin-plugin` | JavaScript and TypeScript plugin runtime, manifests, installs and the community index |
 | `jiyin-player` | Queue, playback engine and audio cache |
 | `jiyin-local` | The built-in local-file source |
 | `jiyin-lyrics` | LRC parsing, timed lines and word timing |
@@ -26,7 +26,8 @@ derivative work and is distributed under the same license.
 
 ## Status
 
-- M0: plugin compatibility (manifest, discovery, QuickJS runtime, host API) — done.
+- M0: plugin compatibility (manifest, discovery, QuickJS runtime, host API, built-in
+  TypeScript transpilation) — done.
 - M1: core skeleton, lyrics, and the local source (scan, tags, covers, library) — done.
 - M2: playback engine (rodio, queue, shuffle/repeat, radio feed, streaming cache, remote
   sources, ReplayGain) — done.

@@ -97,6 +97,63 @@ fn fixture() -> PathBuf {
 }
 
 #[test]
+fn runs_plugins_written_in_typescript() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "jiyin-plugin-typescript-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("plugin.json"),
+        r#"{
+            "id": "typescript-test",
+            "name": "TypeScript Test",
+            "main": "index.ts"
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("index.ts"),
+        r#"
+        interface Track { name: string; duration?: number }
+
+        enum Kind { Track = "track", Album = "album" }
+
+        function label(kind: Kind): string {
+          return `kind:${kind}`;
+        }
+
+        export async function home(): Promise<{ title: string; kind: string; names: string[] }> {
+          const tracks: Track[] = [{ name: "晴天", duration: 269 }, { name: "七里香" }];
+          const first = tracks[0] as Track;
+          return {
+            title: first.name,
+            kind: label(Kind.Track),
+            names: tracks.map((track: Track) => track.name),
+          };
+        }
+        "#,
+    )
+    .unwrap();
+    let data = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "jiyin-plugin-typescript-data-{}",
+        std::process::id()
+    ));
+    let plugin = Plugin::load(&dir, &data).unwrap();
+    assert!(plugin.can("home"));
+
+    let home: serde_json::Value =
+        serde_json::from_str(&plugin.call_export("home", None).unwrap()).unwrap();
+    assert_eq!(home["title"], "晴天");
+    assert_eq!(home["kind"], "kind:track");
+    assert_eq!(home["names"], serde_json::json!(["晴天", "七里香"]));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+#[test]
 fn runs_what_plugins_expect() {
     jiyin_plugin::set_app_version("999.0.0");
     jiyin_plugin::set_language("zh-CN");

@@ -157,12 +157,8 @@ impl RuntimeState {
             let path = dir.join(&manifest.main);
             let source = std::fs::read_to_string(&path)
                 .map_err(|e| format!("{}: {e}", path.display()))?;
-            if manifest.main.to_ascii_lowercase().ends_with(".ts") {
-                return Err(format!(
-                    "{}: TypeScript plugins aren't supported yet; ship its JavaScript",
-                    path.display()
-                ));
-            }
+            let source = crate::typescript::to_javascript(&path, &source)
+                .map_err(|e| format!("{}: {e}", path.display()))?;
             let name = path.to_string_lossy().to_string();
             let module =
                 Module::declare(ctx.clone(), name, source).map_err(|e| e.to_string())?;

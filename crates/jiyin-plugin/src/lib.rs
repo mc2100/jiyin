@@ -1,8 +1,9 @@
 //! Music source plugins as MyGo Music runs them.
 //!
 //! A plugin is a folder with a `plugin.json` that introduces a source and one
-//! JavaScript module that exports a function for each thing the source does.
-//! This crate loads the manifest, compiles the module without running it,
+//! module — JavaScript or TypeScript — that exports a function for each thing
+//! the source does. This crate loads the manifest, strips the types from a
+//! TypeScript module, compiles it without running it,
 //! starts it in its own QuickJS runtime on first use, gives it the same `host`
 //! global MyGo gives it, and answers the [`Source`] methods by calling those
 //! exports.
@@ -17,6 +18,7 @@ mod lang;
 mod manifest;
 mod plugin;
 mod runtime;
+mod typescript;
 mod version;
 
 pub use community::{
