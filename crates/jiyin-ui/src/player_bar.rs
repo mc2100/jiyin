@@ -17,8 +17,11 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
     let snapshot = view.player.snapshot();
     let player = view.player.clone();
     v_flex()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom_0()
         .h(px(PLAYER_BAR_HEIGHT))
-        .w_full()
         .flex_shrink_0()
         .border_t_1()
         .border_color(theme.border)

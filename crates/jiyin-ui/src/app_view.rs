@@ -2,14 +2,15 @@
 //! page, and what the source answered for it.
 
 use crate::settings::{Appearance, Settings};
-use crate::{home, now_playing, player_bar, sidebar, Route};
+use crate::{home, now_playing, player_bar, sidebar, Route, TOP_BAR_HEIGHT};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use jiyin_core::{
-    AlbumPage, ArtistPage, Browse, Playlist, SearchKind, SearchResult, Section, Source, Track,
+    AlbumPage, ArtistPage, Browse, Info, Playlist, SearchKind, SearchResult, Section, Source, Track,
 };
 use jiyin_player::Player;
 use std::path::{Path, PathBuf};
@@ -34,6 +35,10 @@ pub(crate) enum PageData {
 
 pub struct AppView {
     pub(crate) sources: Vec<Arc<dyn Source>>,
+    /// What each source introduced itself as, asked once rather than every
+    /// frame: a plugin translates its name, its navigation and its settings,
+    /// which is work the views should not do as they draw.
+    pub(crate) infos: Vec<Info>,
     pub(crate) player: Player,
     pub(crate) active: usize,
     pub(crate) route: Route,
@@ -82,6 +87,8 @@ impl AppView {
         let session_path = data_dir.join("session.json");
         let saved_session = restore_session(&player, &session_path);
         let settings = Settings::load(&data_dir);
+        // Asked once: drawing a page must not reach into a plugin.
+        let infos: Vec<Info> = sources.iter().map(|source| source.info()).collect();
         // As the system goes light or dark, so does the app, if it was told
         // to follow it.
         let appearance = cx.observe_window_appearance(window, |view, window, cx| {
@@ -103,7 +110,7 @@ impl AppView {
         let mut setting_inputs = Vec::new();
         let mut setting_subscriptions = Vec::new();
         for (index, source) in sources.iter().enumerate() {
-            for setting in source.info().settings {
+            for setting in &infos[index].settings {
                 let kind = setting.kind.as_deref().unwrap_or("text");
                 if kind != "text" && kind != "password" {
                     continue;
@@ -140,7 +147,7 @@ impl AppView {
                 ));
                 setting_inputs.push(SettingInput {
                     source: index,
-                    key: setting.key,
+                    key: setting.key.clone(),
                     input,
                 });
             }
@@ -165,6 +172,7 @@ impl AppView {
         });
         let mut view = Self {
             sources,
+            infos,
             player,
             active: 0,
             route: Route::Home,
@@ -214,6 +222,10 @@ impl AppView {
 
     /// Keeps what the listener chose for a source's setting, and says if the
     /// source would not take it.
+    ///
+    /// A plugin may take its time to keep a setting, so it is told off the UI
+    /// thread: the field the listener typed in stays responsive, and the
+    /// answer comes back as it lands.
     pub(crate) fn save_setting(
         &mut self,
         source: usize,
@@ -221,14 +233,35 @@ impl AppView {
         value: &str,
         cx: &mut Context<Self>,
     ) {
-        if self.sources[source].setting(key) == value {
-            return;
-        }
-        match self.sources[source].set_setting(key, value) {
-            Ok(()) => self.settings_error.clear(),
-            Err(error) => self.settings_error = error.reason_text().to_string(),
-        }
-        cx.notify();
+        let source_arc = self.sources[source].clone();
+        let key = key.to_string();
+        let value = value.to_string();
+        cx.spawn(async move |this, cx| {
+            let result: Result<Option<Info>, jiyin_core::SourceError> = cx
+                .background_spawn(async move {
+                    // Unchanged: nothing to tell the source, or to read again.
+                    if source_arc.setting(&key) == value {
+                        return Ok(None);
+                    }
+                    source_arc.set_setting(&key, &value)?;
+                    // A setting may change what the source offers.
+                    Ok(Some(source_arc.info()))
+                })
+                .await;
+            this.update(cx, |view, cx| {
+                match result {
+                    Ok(Some(info)) => {
+                        view.infos[source] = info;
+                        view.settings_error.clear();
+                    }
+                    Ok(None) => {}
+                    Err(error) => view.settings_error = error.reason_text().to_string(),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Takes the listener's choice of look, and keeps it for the next run.
@@ -456,7 +489,7 @@ fn write_session_file(path: &Path, json: &str) -> bool {
 }
 
 impl Render for AppView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         v_flex()
             .relative()
@@ -468,37 +501,47 @@ impl Render for AppView {
                     .min_h_0()
                     .child(sidebar::render(self, cx))
                     .child(
-                        v_flex()
+                        div()
+                            .relative()
                             .flex_1()
                             .min_w_0()
                             .h_full()
-                            .child(page_top(self, cx))
-                            .child(home::render(self, cx)),
+                            .child(home::render(self, cx))
+                            // The strip over the page, and the player under
+                            // it, float over what scrolls: the content goes
+                            // under both, as MyGo draws them.
+                            .child(page_top(self, window, cx))
+                            .child(player_bar::render(self, cx)),
                     ),
             )
-            .child(player_bar::render(self, cx))
             .when(self.now_playing, |root| {
                 root.child(now_playing::render(self, cx))
             })
     }
 }
 
-/// The strip over a page: back and forward once there is anywhere to go.
-fn page_top(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
+/// The strip over a page: back and forward once there is anywhere to go, the
+/// window's buttons at the end, and the room between them to move the window
+/// by. It is the title bar, drawn as part of the page.
+fn page_top(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) -> AnyElement {
+    let theme = cx.theme().clone();
     let back = view.can_go_back();
     let forward = view.can_go_forward();
     h_flex()
-        .h(px(40.))
-        .w_full()
-        .flex_shrink_0()
-        .px_4()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .h(px(TOP_BAR_HEIGHT))
         .items_center()
         .gap_1()
+        .px_3()
+        .bg(theme.background)
         .when(back, |row| {
             row.child(
                 Button::new("back")
                     .ghost()
-                    .icon(gpui_kit::assets::IconName::ArrowLeft)
+                    .icon(IconName::ArrowLeft)
                     .on_click(cx.listener(|view, _, _, cx| view.back(cx))),
             )
         })
@@ -506,9 +549,69 @@ fn page_top(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
             row.child(
                 Button::new("forward")
                     .ghost()
-                    .icon(gpui_kit::assets::IconName::ArrowRight)
+                    .icon(IconName::ArrowRight)
                     .on_click(cx.listener(|view, _, _, cx| view.go_forward(cx))),
             )
         })
+        .child(
+            div()
+                .flex_1()
+                .h_full()
+                .window_control_area(WindowControlArea::Drag),
+        )
+        .children(window_controls(window, &theme, cx))
         .into_any_element()
+}
+
+/// The window's buttons, at the end of the strip: where the desktop puts
+/// them, they are the desktop's own controls, hit-tested before the strip
+/// under them, so a press closes, minimizes or maximizes as it would on a
+/// title bar. Closing still hides the window to the tray.
+fn window_controls(
+    window: &mut Window,
+    theme: &Theme,
+    cx: &mut Context<AppView>,
+) -> Vec<AnyElement> {
+    let maximized = window.is_maximized();
+    [
+        (WindowControlArea::Min, IconName::WindowMinimize, "window-min"),
+        (
+            WindowControlArea::Max,
+            if maximized {
+                IconName::WindowRestore
+            } else {
+                IconName::WindowMaximize
+            },
+            "window-max",
+        ),
+        (WindowControlArea::Close, IconName::WindowClose, "window-close"),
+    ]
+    .into_iter()
+    .map(|(area, icon, id)| {
+        let hover = theme.muted;
+        let foreground = theme.muted_foreground;
+        div()
+            .id(id)
+            .h_full()
+            .w(px(46.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(move |this| this.bg(hover))
+            .window_control_area(area)
+            // Off Windows the platform has no window controls of its own to
+            // hit-test, so the buttons act themselves.
+            .when(!cfg!(windows), |this| {
+                this.on_click(cx.listener(move |_, _, window, _| match area {
+                    WindowControlArea::Min => window.minimize_window(),
+                    WindowControlArea::Max => window.zoom_window(),
+                    WindowControlArea::Close => window.remove_window(),
+                    WindowControlArea::Drag => {}
+                }))
+            })
+            .child(Icon::new(icon).size(px(12.)).text_color(foreground))
+            .into_any_element()
+    })
+    .collect()
 }

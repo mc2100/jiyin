@@ -27,7 +27,25 @@ fn main() {
                 jiyin_ui::save_session(&quit_player, &quit_path);
                 async {}
             }));
-            gpui_kit::open_window(WindowOptions::default(), cx, {
+            // The window has no title bar of the desktop's: the page draws
+            // the window's buttons along its top, within the interface, as
+            // MyGo does.
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::centered(
+                    None,
+                    size(px(1180.), px(780.)),
+                    cx,
+                )),
+                window_min_size: Some(size(px(880.), px(580.))),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("jiyin".into()),
+                    appears_transparent: true,
+                    traffic_light_position: None,
+                }),
+                app_owns_titlebar_drag: true,
+                ..WindowOptions::default()
+            };
+            gpui_kit::open_window(options, cx, {
                 let sources = sources.clone();
                 let player = player.clone();
                 let data_dir = data_dir.clone();

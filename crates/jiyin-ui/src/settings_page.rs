@@ -35,12 +35,12 @@ pub(crate) fn render(view: &AppView, theme: &Theme, cx: &mut Context<AppView>) -
         );
     }
     // What each source needs, in the source's own words, translated by it.
-    for (index, source) in view.sources.iter().enumerate() {
-        let info = source.info();
+    for index in 0..view.sources.len() {
+        let info = &view.infos[index];
         if info.settings.is_empty() {
             continue;
         }
-        children.push(source_block(view, index, &info, theme, cx));
+        children.push(source_block(view, index, info, theme, cx));
     }
     v_flex().gap_8().children(children).into_any_element()
 }

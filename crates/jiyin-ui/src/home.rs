@@ -1,7 +1,10 @@
 //! The content pane: the page the route names, as the source answered it.
 //! Sections of songs play; cards open the page of what they show.
 
-use crate::{artwork, clock, detail, search, AppView, PageData, Route, PAGE_PAD};
+use crate::{
+    artwork, clock, detail, search, AppView, PageData, Route, PAGE_PAD, PLAYER_BAR_HEIGHT,
+    TOP_BAR_HEIGHT,
+};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
@@ -37,7 +40,10 @@ fn scroll_page(children: Vec<AnyElement>) -> AnyElement {
         .min_w_0()
         .min_h_0()
         .px(px(PAGE_PAD))
-        .py_6()
+        // The strip and the player float over the page, which scrolls under
+        // them: its content starts below the one and ends above the other.
+        .pt(px(TOP_BAR_HEIGHT + 8.))
+        .pb(px(PLAYER_BAR_HEIGHT + 16.))
         .gap_8()
         .children(children)
         .overflow_y_scrollbar()

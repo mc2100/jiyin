@@ -12,18 +12,18 @@ use jiyin_core::NavItem;
 
 pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
     let theme = cx.theme().clone();
-    let info = view.sources[view.active].info();
+    let info = &view.infos[view.active];
     let navigation: Vec<AnyElement> = info
         .navigation
         .iter()
         .map(|nav| nav_row(view, nav, &theme, cx))
         .collect();
     let sources: Vec<AnyElement> = view
-        .sources
+        .infos
         .iter()
         .enumerate()
-        .map(|(index, source)| {
-            let name = source.info().name;
+        .map(|(index, info)| {
+            let name = info.name.clone();
             source_row(index, name, view.active == index, &theme, cx)
         })
         .collect();
@@ -46,9 +46,12 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
         .child(
             v_flex()
                 .px_4()
-                .pt_5()
+                .pt(px(14.))
                 .pb_3()
                 .gap_1()
+                // There is no title bar above the sidebar: where the name
+                // sits is where the window is moved by, as MyGo leaves it.
+                .window_control_area(WindowControlArea::Drag)
                 .child(
                     div()
                         .text_lg()
@@ -61,7 +64,7 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
                         .text_xs()
                         .text_color(theme.muted_foreground)
                         .truncate()
-                        .child(info.name),
+                        .child(info.name.clone()),
                 ),
         )
         .child(

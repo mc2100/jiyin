@@ -107,5 +107,8 @@ pub const DARK: Palette = Palette {
 pub const SIDEBAR_WIDTH: f32 = 232.0;
 /// A page's padding, from `ui_pages.go`.
 pub const PAGE_PAD: f32 = 40.0;
-/// The player bar's height.
-pub const PLAYER_BAR_HEIGHT: f32 = 76.0;
+/// The player bar's height, from `ui_player.go`.
+pub const PLAYER_BAR_HEIGHT: f32 = 84.0;
+/// The strip along the top of a page: the window buttons' height, which the
+/// page's content scrolls under, from `ui_main.go`.
+pub const TOP_BAR_HEIGHT: f32 = 46.0;
