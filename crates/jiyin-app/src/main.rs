@@ -5,6 +5,9 @@
 use gpui_kit::*;
 
 fn main() {
+    // A plugin asks to open a page in the listener's browser through the same
+    // shell the app itself would.
+    jiyin_plugin::set_open_url(|url| jiyin_platform::open_url(&url));
     let data_dir = jiyin_platform::data_dir();
     // Another copy already runs: this one leaves before touching anything.
     let Some(_instance) = jiyin_platform::single_instance() else {
