@@ -584,6 +584,501 @@ mod keys {
     }
 }
 
+/// What the listener picks from the tray: the app's own window, the player,
+/// and leaving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayEvent {
+    /// Bring the window back, or show it if it was hidden.
+    Open,
+    PlayPause,
+    Next,
+    Previous,
+    Quit,
+}
+
+/// The app's icon by the clock, alive for as long as this lives: letting it
+/// go takes the icon away and stops its thread.
+pub struct Tray {
+    #[cfg(windows)]
+    window: isize,
+    #[cfg(windows)]
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(windows)]
+impl Drop for Tray {
+    fn drop(&mut self) {
+        if self.window != 0 {
+            // The window's own close takes the icon down and ends the loop.
+            unsafe { tray::PostMessageW(self.window, tray::WM_CLOSE, 0, 0) };
+        }
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Puts the app's icon by the clock, with what the listener picks sent to
+/// `handler` from the tray's own thread. None where the desktop has no tray,
+/// or would not take the icon: the app runs on, just without one.
+pub fn tray(handler: impl Fn(TrayEvent) + Send + 'static) -> Option<Tray> {
+    #[cfg(windows)]
+    {
+        return tray::create(Box::new(handler));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = handler;
+        None
+    }
+}
+
+/// Leaves the window running but out of sight when it is closed, as a player
+/// does: the tray brings it back, and Quit is how the app really leaves.
+pub fn hide_on_close(window: isize) {
+    #[cfg(windows)]
+    tray::hide_on_close(window);
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
+/// Brings a window back to the listener, restoring it if it was small, and
+/// gives it the keyboard's focus.
+pub fn show_window(window: isize) {
+    #[cfg(windows)]
+    tray::show_window(window);
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
+#[cfg(windows)]
+mod tray {
+    use super::{Tray, TrayEvent};
+    use std::cell::{Cell, RefCell};
+    use std::ffi::c_void;
+
+    pub(super) const WM_CLOSE: u32 = 0x0010;
+    const WM_DESTROY: u32 = 0x0002;
+    const WM_CONTEXTMENU: u32 = 0x007B;
+    const WM_LBUTTONDBLCLK: u32 = 0x0203;
+    const WM_RBUTTONUP: u32 = 0x0205;
+    /// The message the shell sends the tray window for every click.
+    const WM_TRAY: u32 = 0x8001;
+
+    const NIM_ADD: u32 = 0;
+    const NIM_DELETE: u32 = 2;
+
+    const NIF_MESSAGE: u32 = 0x0001;
+    const NIF_ICON: u32 = 0x0002;
+    const NIF_TIP: u32 = 0x0004;
+
+    const MF_STRING: u32 = 0x0000;
+    const MF_SEPARATOR: u32 = 0x0800;
+    const TPM_RETURNCMD: u32 = 0x0100;
+    const TPM_NONOTIFY: u32 = 0x0080;
+    const TPM_RIGHTBUTTON: u32 = 0x0002;
+
+    const SW_HIDE: i32 = 0;
+    const SW_RESTORE: i32 = 9;
+    const IDI_APPLICATION: isize = 32512;
+
+    /// What each pick from the menu means.
+    const OPEN: usize = 1;
+    const PLAY_PAUSE: usize = 2;
+    const NEXT: usize = 3;
+    const PREVIOUS: usize = 4;
+    const QUIT: usize = 5;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct Msg {
+        window: isize,
+        message: u32,
+        w_param: usize,
+        l_param: isize,
+        time: u32,
+        point: Point,
+    }
+
+    #[repr(C)]
+    struct WndClassW {
+        style: u32,
+        class_proc: Option<unsafe extern "system" fn(isize, u32, usize, isize) -> isize>,
+        class_extra: i32,
+        window_extra: i32,
+        instance: isize,
+        icon: isize,
+        cursor: isize,
+        background: isize,
+        menu_name: *const u16,
+        class_name: *const u16,
+    }
+
+    /// The tray's data, laid out as `NOTIFYICONDATAW` is.
+    #[repr(C)]
+    struct NotifyIconData {
+        size: u32,
+        window: isize,
+        id: u32,
+        flags: u32,
+        callback_message: u32,
+        icon: isize,
+        tip: [u16; 128],
+        state: u32,
+        state_mask: u32,
+        info: [u16; 256],
+        timeout_or_version: u32,
+        info_title: [u16; 64],
+        info_flags: u32,
+        guid_item: [u32; 4],
+        balloon_icon: isize,
+    }
+
+    impl NotifyIconData {
+        fn new(window: isize, icon: isize) -> Self {
+            let mut tip = [0u16; 128];
+            for (slot, letter) in tip.iter_mut().zip("jiyin".encode_utf16()) {
+                *slot = letter;
+            }
+            Self {
+                size: std::mem::size_of::<Self>() as u32,
+                window,
+                id: 1,
+                flags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+                callback_message: WM_TRAY,
+                icon,
+                tip,
+                state: 0,
+                state_mask: 0,
+                info: [0u16; 256],
+                timeout_or_version: 0,
+                info_title: [0u16; 64],
+                info_flags: 0,
+                guid_item: [0; 4],
+                balloon_icon: 0,
+            }
+        }
+    }
+
+    type SubclassProc = unsafe extern "system" fn(isize, u32, usize, isize, usize, usize) -> isize;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn RegisterClassW(class: *const WndClassW) -> u16;
+        fn CreateWindowExW(
+            ex_style: u32,
+            class_name: *const u16,
+            title: *const u16,
+            style: u32,
+            x: i32,
+            y: i32,
+            width: i32,
+            height: i32,
+            parent: isize,
+            menu: isize,
+            instance: isize,
+            parameter: *const c_void,
+        ) -> isize;
+        fn DefWindowProcW(window: isize, message: u32, w_param: usize, l_param: isize) -> isize;
+        fn DestroyWindow(window: isize) -> i32;
+        fn PostQuitMessage(code: i32);
+        pub(super) fn PostMessageW(
+            window: isize,
+            message: u32,
+            w_param: usize,
+            l_param: isize,
+        ) -> i32;
+        fn GetMessageW(message: *mut Msg, window: isize, first: u32, last: u32) -> i32;
+        fn TranslateMessage(message: *const Msg) -> i32;
+        fn DispatchMessageW(message: *const Msg) -> isize;
+        fn CreatePopupMenu() -> isize;
+        fn AppendMenuW(menu: isize, flags: u32, id: usize, text: *const u16) -> i32;
+        fn TrackPopupMenu(
+            menu: isize,
+            flags: u32,
+            x: i32,
+            y: i32,
+            reserved: i32,
+            window: isize,
+            area: *const c_void,
+        ) -> i32;
+        fn DestroyMenu(menu: isize) -> i32;
+        fn SetForegroundWindow(window: isize) -> i32;
+        fn GetCursorPos(point: *mut Point) -> i32;
+        fn ShowWindow(window: isize, command: i32) -> i32;
+        fn LoadIconW(instance: isize, name: *const u16) -> isize;
+        fn DestroyIcon(icon: isize) -> i32;
+    }
+
+    #[link(name = "comctl32")]
+    extern "system" {
+        fn SetWindowSubclass(
+            window: isize,
+            proc: Option<SubclassProc>,
+            id: usize,
+            data: usize,
+        ) -> i32;
+        fn RemoveWindowSubclass(window: isize, proc: Option<SubclassProc>, id: usize) -> i32;
+        fn DefSubclassProc(window: isize, message: u32, w_param: usize, l_param: isize) -> isize;
+    }
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn Shell_NotifyIconW(message: u32, data: *mut NotifyIconData) -> i32;
+        fn ExtractIconW(instance: isize, path: *const u16, index: i32) -> isize;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> isize;
+        fn GetModuleFileNameW(module: isize, name: *mut u16, size: u32) -> u32;
+    }
+
+    thread_local! {
+        /// What to send the listener's pick to, set on the tray's thread.
+        static HANDLER: RefCell<Option<Box<dyn Fn(TrayEvent)>>> = const { RefCell::new(None) };
+        /// The icon taken from the app, to be given back when the tray goes.
+        static ICON: Cell<isize> = const { Cell::new(0) };
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(Some(0)).collect()
+    }
+
+    fn send(event: TrayEvent) {
+        HANDLER.with(|slot| {
+            if let Some(handler) = slot.borrow().as_ref() {
+                handler(event);
+            }
+        });
+    }
+
+    pub(super) fn create(handler: Box<dyn Fn(TrayEvent) + Send>) -> Option<Tray> {
+        let (ready, built) = std::sync::mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name("jiyin-tray".into())
+            .spawn(move || {
+                // Kept as what the tray says, without the thread's bounds.
+                let handler: Box<dyn Fn(TrayEvent)> = handler;
+                HANDLER.with(|slot| *slot.borrow_mut() = Some(handler));
+                let class_name = wide("jiyin-tray-window");
+                let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+                let class = WndClassW {
+                    style: 0,
+                    class_proc: Some(window_proc),
+                    class_extra: 0,
+                    window_extra: 0,
+                    instance,
+                    icon: 0,
+                    cursor: 0,
+                    background: 0,
+                    menu_name: std::ptr::null(),
+                    class_name: class_name.as_ptr(),
+                };
+                // A class already registered by an earlier tray is still ours.
+                unsafe { RegisterClassW(&class) };
+                let window = unsafe {
+                    CreateWindowExW(
+                        0,
+                        class_name.as_ptr(),
+                        wide("jiyin").as_ptr(),
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        // A window never shown: out of sight, but the shell
+                        // still sends it the icon's clicks.
+                        0,
+                        0,
+                        instance,
+                        std::ptr::null(),
+                    )
+                };
+                if window == 0 {
+                    let _ = ready.send((false, 0));
+                    return;
+                }
+                let icon = app_icon();
+                ICON.with(|held| held.set(icon));
+                let mut data = NotifyIconData::new(window, icon);
+                let added = unsafe { Shell_NotifyIconW(NIM_ADD, &mut data) } != 0;
+                let _ = ready.send((added, window));
+                if !added {
+                    unsafe { DestroyWindow(window) };
+                    return;
+                }
+                let mut message = Msg::default();
+                while unsafe { GetMessageW(&mut message, 0, 0, 0) } > 0 {
+                    unsafe {
+                        TranslateMessage(&message);
+                        DispatchMessageW(&message);
+                    }
+                }
+            })
+            .ok()?;
+        let (added, window) = built.recv().unwrap_or((false, 0));
+        if added {
+            Some(Tray {
+                window,
+                thread: Some(thread),
+            })
+        } else {
+            let _ = thread.join();
+            None
+        }
+    }
+
+    /// The app's own icon, or the plain one the desktop gives every app.
+    fn app_icon() -> isize {
+        let mut path = [0u16; 260];
+        let written =
+            unsafe { GetModuleFileNameW(0, path.as_mut_ptr(), path.len() as u32) } as usize;
+        if written > 0 && written < path.len() {
+            let icon = unsafe { ExtractIconW(0, path.as_ptr(), 0) };
+            if icon > 1 {
+                return icon;
+            }
+        }
+        unsafe { LoadIconW(0, IDI_APPLICATION as *const u16) }
+    }
+
+    unsafe extern "system" fn window_proc(
+        window: isize,
+        message: u32,
+        w_param: usize,
+        l_param: isize,
+    ) -> isize {
+        match message {
+            WM_TRAY => {
+                // The low word of the parameter is the click, as the shell
+                // sends it.
+                match (l_param as u32) & 0xFFFF {
+                    WM_LBUTTONDBLCLK => send(TrayEvent::Open),
+                    WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(window),
+                    _ => {}
+                }
+                0
+            }
+            WM_CLOSE => {
+                let mut data = NotifyIconData::new(window, 0);
+                unsafe { Shell_NotifyIconW(NIM_DELETE, &mut data) };
+                let icon = ICON.with(|held| held.replace(0));
+                if icon != 0 {
+                    unsafe { DestroyIcon(icon) };
+                }
+                unsafe { DestroyWindow(window) };
+                0
+            }
+            WM_DESTROY => {
+                unsafe { PostQuitMessage(0) };
+                0
+            }
+            _ => unsafe { DefWindowProcW(window, message, w_param, l_param) },
+        }
+    }
+
+    /// Shows the menu where the pointer is, and acts on what is picked.
+    fn show_menu(window: isize) {
+        let mut point = Point { x: 0, y: 0 };
+        unsafe { GetCursorPos(&mut point) };
+        let menu = unsafe { CreatePopupMenu() };
+        if menu == 0 {
+            return;
+        }
+        let open = wide("Open");
+        let play_pause = wide("Play/Pause");
+        let next = wide("Next");
+        let previous = wide("Previous");
+        let quit = wide("Quit");
+        unsafe {
+            AppendMenuW(menu, MF_STRING, OPEN, open.as_ptr());
+            AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+            AppendMenuW(menu, MF_STRING, PLAY_PAUSE, play_pause.as_ptr());
+            AppendMenuW(menu, MF_STRING, NEXT, next.as_ptr());
+            AppendMenuW(menu, MF_STRING, PREVIOUS, previous.as_ptr());
+            AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+            AppendMenuW(menu, MF_STRING, QUIT, quit.as_ptr());
+            // Without the app in front, the menu stays up after a click
+            // elsewhere.
+            SetForegroundWindow(window);
+        }
+        let picked = unsafe {
+            TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                point.x,
+                point.y,
+                0,
+                window,
+                std::ptr::null(),
+            )
+        };
+        // The menu is the shell's while it is up; a stray message lets it
+        // finish taking down.
+        unsafe {
+            PostMessageW(window, 0, 0, 0);
+            DestroyMenu(menu);
+        }
+        match picked as usize {
+            OPEN => send(TrayEvent::Open),
+            PLAY_PAUSE => send(TrayEvent::PlayPause),
+            NEXT => send(TrayEvent::Next),
+            PREVIOUS => send(TrayEvent::Previous),
+            QUIT => send(TrayEvent::Quit),
+            _ => {}
+        }
+    }
+
+    const WM_NCDESTROY: u32 = 0x0082;
+
+    unsafe extern "system" fn close_subclass(
+        window: isize,
+        message: u32,
+        w_param: usize,
+        l_param: isize,
+        _id: usize,
+        _data: usize,
+    ) -> isize {
+        match message {
+            WM_CLOSE => {
+                // Closing puts the window away rather than ending the app.
+                unsafe { ShowWindow(window, SW_HIDE) };
+                0
+            }
+            WM_NCDESTROY => {
+                unsafe {
+                    RemoveWindowSubclass(window, Some(close_subclass), 1);
+                    DefSubclassProc(window, message, w_param, l_param)
+                }
+            }
+            _ => unsafe { DefSubclassProc(window, message, w_param, l_param) },
+        }
+    }
+
+    pub(super) fn hide_on_close(window: isize) {
+        if window != 0 {
+            unsafe { SetWindowSubclass(window, Some(close_subclass), 1, 0) };
+        }
+    }
+
+    pub(super) fn show_window(window: isize) {
+        if window != 0 {
+            unsafe {
+                ShowWindow(window, SW_RESTORE);
+                SetForegroundWindow(window);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -612,5 +1107,13 @@ mod tests {
     fn a_card_needs_a_window() {
         // Zero is no window: there is no card to ask for.
         assert!(NowPlaying::new(0, |_| {}).is_none());
+    }
+
+    #[test]
+    fn hiding_no_window_changes_nothing() {
+        // Zero is no window: asking to hide or show one is answered with
+        // nothing touched.
+        hide_on_close(0);
+        show_window(0);
     }
 }

@@ -32,10 +32,11 @@ fn main() {
                 let player = player.clone();
                 let data_dir = data_dir.clone();
                 move |window, cx| {
+                    let handle = window_handle(window);
                     // The system's Now Playing shows what plays, and its
                     // buttons drive the player. Where the desktop gives the
                     // app no card, the keyboard's own keys drive it instead.
-                    let card = window_handle(window).and_then(|handle| {
+                    let card = handle.and_then(|handle| {
                         jiyin_platform::NowPlaying::new(handle, {
                             let player = player.clone();
                             move |key| match key {
@@ -80,6 +81,43 @@ fn main() {
                                 jiyin_platform::MediaKey::Next => player.next(),
                                 jiyin_platform::MediaKey::Previous => player.prev(),
                             }));
+                        }
+                    }
+                    // The tray keeps the app within reach: closing the window
+                    // puts it away, and the icon brings it back.
+                    if let Some(handle) = handle {
+                        let (tray_tx, tray_rx) = std::sync::mpsc::channel();
+                        if let Some(tray) = jiyin_platform::tray(move |event| {
+                            let _ = tray_tx.send(event);
+                        }) {
+                            jiyin_platform::hide_on_close(handle);
+                            let player = player.clone();
+                            cx.spawn(async move |cx| {
+                                // Held for the app's life, which is this task's.
+                                let _tray = tray;
+                                loop {
+                                    cx.background_executor()
+                                        .timer(std::time::Duration::from_millis(150))
+                                        .await;
+                                    while let Ok(event) = tray_rx.try_recv() {
+                                        match event {
+                                            jiyin_platform::TrayEvent::Open => {
+                                                jiyin_platform::show_window(handle)
+                                            }
+                                            jiyin_platform::TrayEvent::PlayPause => {
+                                                player.toggle_play()
+                                            }
+                                            jiyin_platform::TrayEvent::Next => player.next(),
+                                            jiyin_platform::TrayEvent::Previous => player.prev(),
+                                            jiyin_platform::TrayEvent::Quit => {
+                                                cx.update(|app| app.quit());
+                                                return;
+                                            }
+                                        }
+                                    }
+                                }
+                            })
+                            .detach();
                         }
                     }
                     cx.new(|cx| {
