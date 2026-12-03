@@ -78,8 +78,8 @@ fn source_block(
         .gap_3()
         .child(
             div()
-                .text_lg()
-                .font_semibold()
+                .text_size(px(19.))
+                .font_bold()
                 .text_color(theme.foreground)
                 .child(info.name.clone()),
         )
@@ -172,23 +172,28 @@ fn select_control(
 
 /// A choice's name and what it means, with the control to take it.
 fn section(title: &str, detail: &str, control: AnyElement, theme: &Theme) -> AnyElement {
+    let hover = theme.muted;
     h_flex()
         .items_center()
         .gap_6()
+        .px(px(14.))
+        .py(px(12.))
+        .rounded(px(10.))
+        .hover(move |row| row.bg(hover))
         .child(
             v_flex()
                 .flex_1()
                 .gap_1()
                 .child(
                     div()
-                        .text_sm()
+                        .text_size(px(13.5))
                         .font_semibold()
                         .text_color(theme.foreground)
                         .child(title.to_string()),
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .text_size(px(12.))
                         .text_color(theme.muted_foreground)
                         .child(detail.to_string()),
                 ),

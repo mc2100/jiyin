@@ -152,12 +152,36 @@ impl AppView {
                 });
             }
         }
-        let ticker = cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(Duration::from_millis(250))
-                .await;
-            if this.update(cx, |_, cx| cx.notify()).is_err() {
-                break;
+        let ticker = cx.spawn(async move |this, cx| {
+            // What was drawn last, so a still player does not redraw the
+            // window four times a second for nothing.
+            let mut drawn: Option<(u64, bool, i32, bool, bool, String)> = None;
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(250))
+                    .await;
+                let alive = this.update(cx, |view, cx| {
+                    let snapshot = view.player.snapshot();
+                    let now = (
+                        snapshot.position.as_millis() as u64,
+                        snapshot.playing,
+                        snapshot.at,
+                        snapshot.loading,
+                        snapshot.ready,
+                        snapshot
+                            .track
+                            .as_ref()
+                            .map(|track| track.id.clone())
+                            .unwrap_or_default(),
+                    );
+                    if drawn.as_ref() != Some(&now) {
+                        drawn = Some(now);
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
             }
         });
         // As MyGo keeps it: a while after playback moved on, and again every
@@ -619,7 +643,7 @@ impl Render for AppView {
                     ),
             )
             .when(self.now_playing, |root| {
-                root.child(now_playing::render(self, cx))
+                root.child(now_playing::render(self, window, cx))
             })
     }
 }
@@ -671,12 +695,11 @@ fn page_top(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) -> A
 /// them, they are the desktop's own controls, hit-tested before the strip
 /// under them, so a press closes, minimizes or maximizes as it would on a
 /// title bar. Closing still hides the window to the tray.
-fn window_controls(
+pub(crate) fn window_controls(
     window: &mut Window,
     theme: &Theme,
     cx: &mut Context<AppView>,
-) -> Vec<AnyElement> {
-    let maximized = window.is_maximized();
+) -> Vec<AnyElement> {    let maximized = window.is_maximized();
     [
         (WindowControlArea::Min, IconName::WindowMinimize, "window-min"),
         (

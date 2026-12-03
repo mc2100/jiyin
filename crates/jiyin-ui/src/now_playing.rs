@@ -33,7 +33,7 @@ pub(crate) enum NowPane {
     Wall,
 }
 
-pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
+pub fn render(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) -> AnyElement {
     let theme = cx.theme().clone();
     // Now Playing is its own room, dark whatever the pages are, as MyGo
     // draws it over the window.
@@ -187,7 +187,14 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
                         .justify_center()
                         .child(pane_tabs(view, cx)),
                 )
-                .child(content),
+                .child(content)
+                .child(
+                    h_flex()
+                        .absolute()
+                        .top_0()
+                        .right_0()
+                        .children(crate::app_view::window_controls(window, &dark, cx)),
+                ),
         )
         .into_any_element()
 }
