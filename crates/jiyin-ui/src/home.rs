@@ -63,6 +63,20 @@ fn browse_children(
     }
     if page.sections.is_empty() {
         children.push(notice("Nothing here yet.", theme));
+        // A source that takes in folders of its own asks for them here, so
+        // the first run has a way in.
+        if view.sources[view.active].can("addMusic") {
+            children.push(if view.scanning_music {
+                notice("Looking for music…", theme)
+            } else {
+                Button::new("add-music")
+                    .primary()
+                    .icon(IconName::Folder)
+                    .label("Add music folders")
+                    .on_click(cx.listener(|view, _, _, cx| view.add_music(cx)))
+                    .into_any_element()
+            });
+        }
     }
 }
 

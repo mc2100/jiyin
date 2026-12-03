@@ -41,6 +41,18 @@ pub trait Source: Send + Sync {
         Err(SourceError::unsupported("settings"))
     }
 
+    /// Asks the listener, through the desktop, for more of what the source
+    /// plays, and takes it in. Answers whether there is more on its way.
+    fn add_music(self: std::sync::Arc<Self>) -> SourceResult<bool> {
+        let _ = self;
+        Ok(false)
+    }
+
+    /// Whether the source is busy taking in what it was given.
+    fn scanning(&self) -> bool {
+        false
+    }
+
     fn sign_in(&self) -> SourceResult<Account> {
         Err(SourceError::unsupported("sign in"))
     }

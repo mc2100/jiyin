@@ -150,6 +150,60 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     reveal_in_folder(path)
 }
 
+/// Asks the listener for folders to add, with the desktop's own picker.
+/// Answers none if they close it, or if the desktop has none to show.
+#[cfg(windows)]
+pub fn pick_folders() -> Vec<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS,
+        SIGDN_FILESYSPATH,
+    };
+
+    // SAFETY: the dialog lives on this thread's apartment, is released before
+    // the apartment is, and every path it answers with is freed once copied.
+    unsafe {
+        let initialised = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let chosen = (|| -> windows::core::Result<Vec<String>> {
+            let dialog: IFileOpenDialog =
+                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            let options = dialog.GetOptions()?;
+            dialog.SetOptions(
+                options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT,
+            )?;
+            dialog.SetTitle(&HSTRING::from("Add music folders"))?;
+            if dialog.Show(None).is_err() {
+                // Closing the picker is not a failure, only nothing chosen.
+                return Ok(Vec::new());
+            }
+            let items = dialog.GetResults()?;
+            let mut folders = Vec::new();
+            for index in 0..items.GetCount()? {
+                let item = items.GetItemAt(index)?;
+                let shown = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+                if let Ok(text) = shown.to_string() {
+                    folders.push(text);
+                }
+                CoTaskMemFree(Some(shown.0 as *const _));
+            }
+            Ok(folders)
+        })();
+        if initialised {
+            CoUninitialize();
+        }
+        chosen.unwrap_or_default()
+    }
+}
+
+#[cfg(not(windows))]
+pub fn pick_folders() -> Vec<String> {
+    Vec::new()
+}
+
 /// Hands a target to the system, without waiting for what opens it.
 #[cfg(windows)]
 fn hand_off(target: &std::ffi::OsStr) -> Result<(), String> {

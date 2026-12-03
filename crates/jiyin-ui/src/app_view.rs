@@ -44,6 +44,8 @@ pub struct AppView {
     pub(crate) route: Route,
     pub(crate) page: Option<PageData>,
     pub(crate) loading: bool,
+    /// A source is taking in folders the listener just chose.
+    pub(crate) scanning_music: bool,
     pub(crate) error: String,
     /// The pages before this one, the last first.
     history: Vec<Route>,
@@ -202,6 +204,7 @@ impl AppView {
             route: Route::Home,
             page: None,
             loading: false,
+            scanning_music: false,
             error: String::new(),
             history: Vec::new(),
             forward: Vec::new(),
@@ -326,6 +329,52 @@ impl AppView {
 
     pub fn player(&self) -> &Player {
         &self.player
+    }
+
+    /// Asks the source for folders of music, through the desktop's picker,
+    /// and shows what it finds once it has looked.
+    pub(crate) fn add_music(&mut self, cx: &mut Context<Self>) {
+        if self.scanning_music {
+            return;
+        }
+        let source = self.sources[self.active].clone();
+        match source.clone().add_music() {
+            Ok(true) => {
+                self.scanning_music = true;
+                self.error.clear();
+                cx.notify();
+                cx.spawn(async move |this, cx| {
+                    for _ in 0..180 {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(500))
+                            .await;
+                        let finished = this.update(cx, |view, cx| {
+                            if source.scanning() {
+                                return false;
+                            }
+                            view.scanning_music = false;
+                            view.load(cx);
+                            true
+                        });
+                        match finished {
+                            Ok(true) | Err(_) => break,
+                            Ok(false) => {}
+                        }
+                    }
+                    let _ = this.update(cx, |view, cx| {
+                        view.scanning_music = false;
+                        view.load(cx);
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            Ok(false) => {}
+            Err(error) => {
+                self.error = error.reason_text().to_string();
+                cx.notify();
+            }
+        }
     }
 
     /// Shows another source, at its front page.

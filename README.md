@@ -48,3 +48,5 @@ derivative work and is distributed under the same license.
   player bar floating over the page at 84, and Now Playing its own dark room — done.
 - M9: Now Playing's window buttons over its dark ground, and the window drawn only when
   playback or the page moved — done.
+- M10: a way in — with no music yet, Home asks the local source for folders through the
+  desktop's own picker, then shows what it found once it has looked — done.

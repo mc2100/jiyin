@@ -29,6 +29,7 @@ const HOME_ROWS: usize = 12;
 
 /// What `Can` says yes to, by the name of the plugin function.
 const CAN: &[&str] = &[
+    "addMusic",
     "search",
     "playlists",
     "playlist",
@@ -122,6 +123,25 @@ impl Local {
             let _ = library::save(&self.dir, &library);
         }
         self.rescan();
+        self.notify();
+    }
+
+    /// Keeps the folders and scans them off the caller's thread.
+    pub fn add_folders_async(self: &Arc<Self>, paths: &[String]) {
+        {
+            let mut library = self.lib.lock().unwrap();
+            for path in paths {
+                if path.is_empty() {
+                    continue;
+                }
+                let abs = clean_path(path);
+                if !library.folders.contains(&abs) {
+                    library.folders.push(abs);
+                }
+            }
+            let _ = library::save(&self.dir, &library);
+        }
+        self.rescan_async();
         self.notify();
     }
 
@@ -314,6 +334,19 @@ impl Source for Local {
 
     fn set_setting(&self, _key: &str, _value: &str) -> SourceResult<()> {
         Ok(())
+    }
+
+    fn add_music(self: Arc<Self>) -> SourceResult<bool> {
+        let folders = jiyin_platform::pick_folders();
+        if folders.is_empty() {
+            return Ok(false);
+        }
+        self.add_folders_async(&folders);
+        Ok(true)
+    }
+
+    fn scanning(&self) -> bool {
+        Local::scanning(self)
     }
 
     fn search(&self, query: &str, kind: SearchKind, offset: i64) -> SourceResult<SearchResult> {
