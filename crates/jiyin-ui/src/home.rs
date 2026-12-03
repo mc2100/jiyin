@@ -72,20 +72,21 @@ pub(crate) fn heading(
     theme: &Theme,
 ) -> AnyElement {
     v_flex()
-        .gap_1()
+        .gap(px(6.))
+        .children(subtitle.map(|subtitle| {
+            div()
+                .text_size(px(12.))
+                .font_semibold()
+                .text_color(theme.muted_foreground)
+                .child(subtitle)
+        }))
         .child(
             div()
-                .text_2xl()
+                .text_size(px(30.))
                 .font_bold()
                 .text_color(theme.foreground)
                 .child(title.unwrap_or_else(|| "Home".into())),
         )
-        .children(subtitle.map(|subtitle| {
-            div()
-                .text_sm()
-                .text_color(theme.muted_foreground)
-                .child(subtitle)
-        }))
         .into_any_element()
 }
 
@@ -105,8 +106,8 @@ fn section_view(
                 .child(
                     div()
                         .flex_1()
-                        .text_lg()
-                        .font_semibold()
+                        .text_size(px(19.))
+                        .font_bold()
                         .text_color(theme.foreground)
                         .child(title.clone()),
                 )

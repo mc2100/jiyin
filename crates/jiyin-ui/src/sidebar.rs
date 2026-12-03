@@ -30,7 +30,7 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
     let navigation_list = v_flex()
         .flex_1()
         .min_h_0()
-        .px_2()
+        .px(px(14.))
         .gap_1()
         .children(navigation)
         .overflow_y_scrollbar()
@@ -45,7 +45,7 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
         .border_color(theme.sidebar_border)
         .child(
             v_flex()
-                .px_4()
+                .px(px(14.))
                 .pt(px(14.))
                 .pb_3()
                 .gap_1()
@@ -69,15 +69,15 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
         )
         .child(
             div()
-                .px_3()
+                .px(px(14.))
                 .pb_2()
                 .child(Input::new(&view.search).w_full()),
         )
         .child(navigation_list)
         .child(
             v_flex()
-                .px_2()
-                .pb_3()
+                .px(px(14.))
+                .pb(px(14.))
                 .pt_2()
                 .gap_1()
                 .border_t_1()
@@ -104,21 +104,22 @@ fn settings_row(view: &AppView, theme: &Theme, cx: &mut Context<AppView>) -> Any
         .id("settings")
         .h_flex()
         .w_full()
-        .h(px(32.))
-        .px_2()
-        .gap_2()
+        .h(px(34.))
+        .px(px(10.))
+        .gap(px(10.))
         .items_center()
         .rounded(theme.radius)
         .cursor_pointer()
         .when(selected, |row| row.bg(theme.sidebar_accent))
         .hover(move |row| row.bg(accent))
-        .text_sm()
+        .text_size(px(13.5))
+        .font_medium()
         .text_color(if selected {
-            theme.sidebar_accent_foreground
+            theme.primary
         } else {
             theme.sidebar_foreground
         })
-        .child(Icon::new(IconName::Settings))
+        .child(Icon::new(IconName::Settings).size(px(17.)))
         .child(div().truncate().child("Settings"))
         .on_click(cx.listener(|view, _, _, cx| view.go(Route::Settings, cx)))
         .into_any_element()
@@ -147,21 +148,22 @@ fn nav_row(
         .id(SharedString::from(format!("nav-{title}")))
         .h_flex()
         .w_full()
-        .h(px(32.))
-        .px_2()
-        .gap_2()
+        .h(px(34.))
+        .px(px(10.))
+        .gap(px(10.))
         .items_center()
         .rounded(theme.radius)
         .cursor_pointer()
         .when(selected, |row| row.bg(theme.sidebar_accent))
         .hover(move |row| row.bg(accent))
-        .text_sm()
+        .text_size(px(13.5))
+        .font_medium()
         .text_color(if selected {
-            theme.sidebar_accent_foreground
+            theme.primary
         } else {
             theme.sidebar_foreground
         })
-        .child(Icon::new(icon))
+        .child(Icon::new(icon).size(px(17.)))
         .child(div().truncate().child(title))
         .on_click(cx.listener(move |view, _, _, cx| view.go(target.clone(), cx)))
         .into_any_element()
@@ -180,21 +182,22 @@ fn source_row(
         .id(("source", index))
         .h_flex()
         .w_full()
-        .h(px(32.))
-        .px_2()
-        .gap_2()
+        .h(px(34.))
+        .px(px(10.))
+        .gap(px(10.))
         .items_center()
         .rounded(theme.radius)
         .cursor_pointer()
         .when(selected, |row| row.bg(theme.sidebar_accent))
         .hover(move |row| row.bg(accent))
-        .text_sm()
+        .text_size(px(13.5))
+        .font_medium()
         .text_color(if selected {
-            theme.sidebar_accent_foreground
+            theme.primary
         } else {
             theme.sidebar_foreground
         })
-        .child(Icon::new(IconName::Folder))
+        .child(Icon::new(IconName::Folder).size(px(17.)))
         .child(div().truncate().child(name))
         .on_click(cx.listener(move |view, _, _, cx| view.set_source(index, cx)))
         .into_any_element()

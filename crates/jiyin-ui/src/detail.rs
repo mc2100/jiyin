@@ -90,31 +90,48 @@ pub fn artist(
         view,
         theme,
     ));
-    if !page.tracks.is_empty() && !page.albums.is_empty() {
-        let songs = Button::new("tab-songs")
-            .ghost()
-            .label("Songs")
-            .toggled(tab == 0)
-            .on_click(cx.listener(|view, _, _, cx| {
-                view.artist_tab = 0;
-                cx.notify();
-            }));
-        let albums = Button::new("tab-albums")
-            .ghost()
-            .label("Albums")
-            .toggled(tab == 1)
-            .on_click(cx.listener(|view, _, _, cx| {
-                view.artist_tab = 1;
-                cx.notify();
-            }));
-        children.push(
-            h_flex()
-                .gap_1()
-                .child(songs)
-                .child(albums)
-                .into_any_element(),
+    // What the artist's page lists, and, when there is a choice, which of
+    // the two: as MyGo heads the list rather than the header.
+    let songs = Button::new("tab-songs")
+        .ghost()
+        .label("Songs")
+        .toggled(tab == 0)
+        .on_click(cx.listener(|view, _, _, cx| {
+            view.artist_tab = 0;
+            cx.notify();
+        }));
+    let albums = Button::new("tab-albums")
+        .ghost()
+        .label("Albums")
+        .toggled(tab == 1)
+        .on_click(cx.listener(|view, _, _, cx| {
+            view.artist_tab = 1;
+            cx.notify();
+        }));
+    let mut list_heading = h_flex()
+        .items_center()
+        .gap_2()
+        .child(
+            div()
+                .text_size(px(19.))
+                .font_bold()
+                .text_color(theme.foreground)
+                .child(if tab == 1 { "Albums" } else { "Songs" }),
         );
+    if !page.tracks.is_empty() && !page.albums.is_empty() {
+        list_heading = list_heading
+            .child(div().flex_1())
+            .child(
+                h_flex()
+                    .gap_1()
+                    .rounded(theme.radius)
+                    .bg(theme.muted)
+                    .p(px(2.))
+                    .child(songs)
+                    .child(albums),
+            );
     }
+    children.push(list_heading.into_any_element());
     if tab == 1 {
         if page.albums.is_empty() {
             children.push(notice("No albums", theme));
@@ -232,19 +249,19 @@ fn detail_header(
                 )
                 .children(credits.filter(|credits| !credits.is_empty()).map(|credits| {
                     div()
-                        .text_sm()
-                        .text_color(theme.foreground)
+                        .text_size(px(13.))
+                        .text_color(theme.muted_foreground)
                         .child(credits.to_string())
                 }))
                 .child(
                     div()
-                        .text_sm()
+                        .text_size(px(13.))
                         .text_color(theme.muted_foreground)
                         .child(about.to_string()),
                 )
                 .children(description.filter(|text| !text.trim().is_empty()).map(|text| {
                     div()
-                        .text_xs()
+                        .text_size(px(12.5))
                         .text_color(theme.muted_foreground)
                         .child(text.replace('\n', " "))
                 }))
@@ -261,8 +278,8 @@ fn play_buttons(tracks: &[Track], player: &Player, theme: &Theme) -> AnyElement 
     let shuffle = player.clone();
     let _ = theme;
     h_flex()
-        .mt_2()
-        .gap_2()
+        .mt(px(10.))
+        .gap(px(10.))
         .child(
             Button::new("page-play")
                 .primary()

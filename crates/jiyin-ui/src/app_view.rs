@@ -209,7 +209,11 @@ impl AppView {
             window.appearance(),
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         );
+        let dark = self.settings.appearance.mode(system_is_dark) == ThemeMode::Dark;
         Theme::change(self.settings.appearance.mode(system_is_dark), Some(window), cx);
+        // The colors are MyGo's `paletteFor`, not the kit's: the app and the
+        // music it shows look like the app it is a copy of.
+        Theme::update(cx, |theme| paint_mygo_theme(theme, dark));
     }
 
     /// The field of a source's text setting, if it has one.
@@ -486,6 +490,106 @@ fn write_session_file(path: &Path, json: &str) -> bool {
     }
     let part = path.with_extension("json.part");
     std::fs::write(&part, json).is_ok() && std::fs::rename(&part, path).is_ok()
+}
+
+/// The colors of the app, as `paletteFor` in `ui_kit.go` reads them: the
+/// content and its sidebar, the text over them, and the accent red.
+fn paint_mygo_theme(theme: &mut Theme, dark: bool) {
+    let (background, sidebar, foreground, muted, _faint, hairline, hover, press, accent) = if dark {
+        (
+            colour(0x141416),
+            colour(0x1c1c1f),
+            colour(0xf5f5f7),
+            translucent(0xeb, 0xeb, 0xf5, 0.56),
+            translucent(0xeb, 0xeb, 0xf5, 0.30),
+            translucent(0xff, 0xff, 0xff, 0.07),
+            translucent(0xff, 0xff, 0xff, 0.06),
+            translucent(0xff, 0xff, 0xff, 0.10),
+            colour(0xff6b61),
+        )
+    } else {
+        (
+            colour(0xffffff),
+            colour(0xf4f4f6),
+            colour(0x1d1d1f),
+            translucent(0x3c, 0x3c, 0x43, 0.62),
+            translucent(0x3c, 0x3c, 0x43, 0.32),
+            translucent(0x00, 0x00, 0x00, 0.07),
+            translucent(0x00, 0x00, 0x00, 0.04),
+            translucent(0x00, 0x00, 0x00, 0.08),
+            colour(0xe8483f),
+        )
+    };
+    let on_accent = colour(0xffffff);
+    let accent_hover = if dark { shade(accent, 1.15) } else { shade(accent, 0.90) };
+    let accent_active = if dark { shade(accent, 0.85) } else { shade(accent, 0.80) };
+
+    theme.background = background;
+    theme.foreground = foreground;
+    theme.muted = hover;
+    theme.muted_foreground = muted;
+    theme.border = hairline;
+    theme.ring = accent;
+    theme.selection = Hsla { a: 0.3, ..accent };
+
+    theme.secondary = hover;
+    theme.secondary_hover = hover;
+    theme.secondary_active = press;
+    theme.secondary_foreground = foreground;
+    theme.button = press;
+    theme.button_hover = press;
+    theme.button_active = press;
+
+    theme.primary = accent;
+    theme.primary_foreground = on_accent;
+    theme.primary_hover = accent_hover;
+    theme.primary_active = accent_active;
+    theme.accent = accent;
+    theme.accent_foreground = on_accent;
+    theme.button_primary = accent;
+    theme.button_primary_hover = accent_hover;
+    theme.button_primary_active = accent_active;
+    theme.button_primary_foreground = on_accent;
+
+    theme.sidebar = sidebar;
+    theme.sidebar_foreground = foreground;
+    theme.sidebar_border = hairline;
+    theme.sidebar_accent = press;
+    theme.sidebar_accent_foreground = accent;
+    theme.sidebar_primary = accent;
+
+    theme.input = if dark { hover } else { colour(0xf2f2f4) };
+    theme.radius = px(8.);
+    theme.radius_lg = px(12.);
+}
+
+fn colour(hex: u32) -> Hsla {
+    Hsla::from(Rgba {
+        r: ((hex >> 16) & 0xff) as f32 / 255.0,
+        g: ((hex >> 8) & 0xff) as f32 / 255.0,
+        b: (hex & 0xff) as f32 / 255.0,
+        a: 1.0,
+    })
+}
+
+fn translucent(r: u32, g: u32, b: u32, a: f32) -> Hsla {
+    Hsla::from(Rgba {
+        r: r as f32 / 255.0,
+        g: g as f32 / 255.0,
+        b: b as f32 / 255.0,
+        a,
+    })
+}
+
+/// The same color, darker below 1 and lighter above it.
+fn shade(color: Hsla, factor: f32) -> Hsla {
+    let rgb = color.to_rgb();
+    Hsla::from(Rgba {
+        r: (rgb.r * factor).clamp(0.0, 1.0),
+        g: (rgb.g * factor).clamp(0.0, 1.0),
+        b: (rgb.b * factor).clamp(0.0, 1.0),
+        a: rgb.a,
+    })
 }
 
 impl Render for AppView {

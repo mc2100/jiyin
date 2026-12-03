@@ -3,9 +3,8 @@
 //! stage shows the words over the whole pane, the wall every cover in the
 //! queue, and `LyricsLayout` will decide how the words are laid out in M6.
 
-use crate::{player_bar, AppView};
+use crate::{player_bar, AppView, TOP_BAR_HEIGHT};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
@@ -13,6 +12,16 @@ use gpui_kit::*;
 use jiyin_lyrics::Line;
 use jiyin_player::{Player, Repeat, Snapshot};
 use std::time::Duration;
+
+/// A white that shows as much as it should over Now Playing's dark ground.
+fn white(alpha: f32) -> Hsla {
+    Hsla::from(Rgba {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+        a: alpha,
+    })
+}
 
 /// Which pane Now Playing shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -26,6 +35,20 @@ pub(crate) enum NowPane {
 
 pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
     let theme = cx.theme().clone();
+    // Now Playing is its own room, dark whatever the pages are, as MyGo
+    // draws it over the window.
+    let mut dark = theme.clone();
+    let ink = Hsla::from(Rgba {
+        r: 0x0b as f32 / 255.0,
+        g: 0x0b as f32 / 255.0,
+        b: 0x0d as f32 / 255.0,
+        a: 1.0,
+    });
+    dark.background = ink;
+    dark.foreground = white(1.0);
+    dark.muted = white(0.10);
+    dark.muted_foreground = white(0.6);
+    dark.border = white(0.08);
     let snapshot = view.player.snapshot();
     let track = snapshot.track.clone();
     let image = track
@@ -34,8 +57,8 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
         .filter(|url| !url.is_empty());
 
     let content = match view.now_pane {
-        NowPane::Stage => stage(&snapshot, &theme, &view.player, cx),
-        NowPane::Wall => wall(&snapshot, &theme, &view.player, cx),
+        NowPane::Stage => stage(&snapshot, &dark, &view.player, cx),
+        NowPane::Wall => wall(&snapshot, &dark, &view.player, cx),
         NowPane::Lyrics | NowPane::Queue => {
             let title = track
                 .as_ref()
@@ -47,65 +70,72 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
                 .unwrap_or_default();
             let cover = match image {
                 Some(url) => img(crate::artwork(&url))
-                    .size(px(300.))
+                    .size(px(320.))
                     .rounded(px(18.))
                     .into_any_element(),
                 None => div()
-                    .size(px(300.))
+                    .size(px(320.))
                     .rounded(px(18.))
-                    .bg(theme.muted)
+                    .bg(dark.muted)
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
                         Icon::new(IconName::Music)
                             .size(px(64.))
-                            .text_color(theme.muted_foreground),
+                            .text_color(dark.muted_foreground),
                     )
                     .into_any_element(),
             };
             h_flex()
                 .flex_1()
                 .min_h_0()
-                .gap_10()
+                .gap(px(72.))
                 .child(
                     v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .items_center()
-                        .justify_center()
-                        .gap_4()
+                        .w(px(340.))
+                        .flex_shrink(0.0)
+                        .h_full()
+                        .justify_end()
+                        .gap(px(18.))
                         .child(cover)
                         .child(
-                            div()
-                                .max_w(px(360.))
-                                .truncate()
-                                .text_2xl()
-                                .font_bold()
-                                .text_color(theme.foreground)
-                                .child(title),
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(22.))
+                                        .font_bold()
+                                        .text_color(white(1.0))
+                                        .child(title),
+                                )
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(15.))
+                                        .text_color(white(0.6))
+                                        .child(artists),
+                                ),
                         )
-                        .child(
-                            div()
-                                .max_w(px(360.))
-                                .truncate()
-                                .text_sm()
-                                .text_color(theme.muted_foreground)
-                                .child(artists),
-                        ),
+                        .child(player_bar::progress_on_dark(&snapshot, cx))
+                        .child(controls(
+                            &snapshot,
+                            &view.player,
+                            dark.primary,
+                        )),
                 )
                 .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
                         .min_h_0()
-                        .gap_3()
                         .when(view.now_pane == NowPane::Lyrics, |pane| {
                             pane.justify_center()
                         })
                         .child(match view.now_pane {
-                            NowPane::Lyrics => words(&snapshot, &theme, 2, 22., 16.),
-                            _ => queue(&snapshot, &view.player, &theme),
+                            NowPane::Lyrics => words(&snapshot, &dark, 2, 22., 16.),
+                            _ => queue(&snapshot, &view.player, &dark),
                         }),
                 )
                 .into_any_element()
@@ -117,56 +147,53 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
         .top(px(0.))
         .left(px(0.))
         .size_full()
-        .bg(theme.background)
+        .bg(ink)
         .child(
             v_flex()
                 .size_full()
-                .px_8()
-                .py_5()
-                .gap_4()
+                .px(px(32.))
+                .py(px(20.))
+                .gap_3()
                 .child(
                     h_flex()
+                        .h(px(TOP_BAR_HEIGHT))
                         .items_center()
-                        .gap_2()
+                        .justify_center()
                         .child(
-                            Button::new("np-close")
-                                .ghost()
-                                .icon(IconName::ChevronDown)
+                            div()
+                                .id("np-close")
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(px(32.))
+                                .rounded_full()
+                                .cursor_pointer()
+                                .hover(move |this| this.bg(white(0.12)))
+                                .child(
+                                    Icon::new(IconName::ChevronDown)
+                                        .size(px(22.))
+                                        .text_color(white(0.7)),
+                                )
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     view.now_playing = false;
                                     cx.notify();
                                 })),
-                        )
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_semibold()
-                                .text_color(theme.muted_foreground)
-                                .child("Now Playing"),
                         ),
                 )
-                .child(pane_tabs(view, cx))
-                .child(content)
-                .when(
-                    matches!(view.now_pane, NowPane::Lyrics | NowPane::Queue),
-                    |root| {
-                        root.child(
-                            v_flex()
-                                .w_full()
-                                .max_w(px(620.))
-                                .self_center()
-                                .gap_3()
-                                .child(controls(&snapshot, &view.player))
-                                .child(player_bar::progress(&snapshot, &theme, cx)),
-                        )
-                    },
-                ),
+                .child(
+                    h_flex()
+                        .h(px(32.))
+                        .items_center()
+                        .justify_center()
+                        .child(pane_tabs(view, cx)),
+                )
+                .child(content),
         )
         .into_any_element()
 }
 
 /// The transport: what plays before and after, and how it repeats.
-fn controls(snapshot: &Snapshot, player: &Player) -> AnyElement {
+fn controls(snapshot: &Snapshot, player: &Player, accent: Hsla) -> AnyElement {
     let repeat_icon = match snapshot.repeat {
         Repeat::Off => IconName::RepeatOff,
         Repeat::All => IconName::Repeat,
@@ -175,49 +202,104 @@ fn controls(snapshot: &Snapshot, player: &Player) -> AnyElement {
     let shuffle_player = player.clone();
     let repeat_player = player.clone();
     let play_player = player.clone();
+    let prev_player = player.clone();
+    let next_player = player.clone();
+    let hover = white(0.10);
     h_flex()
-        .gap_2()
+        .gap_1()
         .items_center()
         .child(
-            Button::new("np-prev")
-                .ghost()
-                .icon(IconName::SkipBack)
-                .on_click({
-                    let player = player.clone();
-                    move |_, _, _| player.prev()
-                }),
-        )
-        .child(
-            Button::new("np-toggle")
-                .primary()
-                .icon(if snapshot.playing {
-                    IconName::Pause
-                } else {
-                    IconName::Play
-                })
-                .on_click(move |_, _, _| play_player.toggle_play()),
-        )
-        .child(
-            Button::new("np-next")
-                .ghost()
-                .icon(IconName::SkipForward)
-                .on_click({
-                    let player = player.clone();
-                    move |_, _, _| player.next()
-                }),
-        )
-        .child(
-            Button::new("np-shuffle")
-                .ghost()
-                .icon(IconName::Shuffle)
-                .toggled(snapshot.shuffle)
+            div()
+                .id("np-shuffle")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(36.))
+                .rounded_full()
+                .cursor_pointer()
+                .hover(move |this| this.bg(hover))
+                .child(
+                    Icon::new(IconName::Shuffle)
+                        .size(px(17.))
+                        .text_color(if snapshot.shuffle { accent } else { white(0.5) }),
+                )
                 .on_click(move |_, _, _| shuffle_player.toggle_shuffle()),
         )
         .child(
-            Button::new("np-repeat")
-                .ghost()
-                .icon(repeat_icon)
-                .toggled(snapshot.repeat != Repeat::Off)
+            div()
+                .id("np-prev")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(40.))
+                .rounded_full()
+                .cursor_pointer()
+                .hover(move |this| this.bg(hover))
+                .child(
+                    Icon::new(IconName::SkipBack)
+                        .size(px(22.))
+                        .text_color(white(0.9)),
+                )
+                .on_click(move |_, _, _| prev_player.prev()),
+        )
+        .child(
+            div()
+                .id("np-toggle")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(46.))
+                .rounded_full()
+                .bg(accent)
+                .cursor_pointer()
+                .hover(move |this| this.opacity(0.9))
+                .child(
+                    Icon::new(if snapshot.playing {
+                        IconName::Pause
+                    } else {
+                        IconName::Play
+                    })
+                    .size(px(20.))
+                    .text_color(white(1.0)),
+                )
+                .on_click(move |_, _, _| play_player.toggle_play()),
+        )
+        .child(
+            div()
+                .id("np-next")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(40.))
+                .rounded_full()
+                .cursor_pointer()
+                .hover(move |this| this.bg(hover))
+                .child(
+                    Icon::new(IconName::SkipForward)
+                        .size(px(22.))
+                        .text_color(white(0.9)),
+                )
+                .on_click(move |_, _, _| next_player.next()),
+        )
+        .child(
+            div()
+                .id("np-repeat")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(36.))
+                .rounded_full()
+                .cursor_pointer()
+                .hover(move |this| this.bg(hover))
+                .child(
+                    Icon::new(repeat_icon)
+                        .size(px(17.))
+                        .text_color(if snapshot.repeat != Repeat::Off {
+                            accent
+                        } else {
+                            white(0.5)
+                        }),
+                )
                 .on_click(move |_, _, _| repeat_player.cycle_repeat()),
         )
         .into_any_element()
@@ -225,23 +307,37 @@ fn controls(snapshot: &Snapshot, player: &Player) -> AnyElement {
 
 /// The tabs over the panes, choosing what Now Playing shows.
 fn pane_tabs(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
-    let tab = |id: &'static str, label: &str, pane: NowPane, cx: &mut Context<AppView>| {
-        Button::new(id)
-            .ghost()
-            .label(label)
-            .toggled(view.now_pane == pane)
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.now_pane = pane;
-                cx.notify();
-            }))
-    };
+    let tabs = [
+        (NowPane::Lyrics, "Lyrics"),
+        (NowPane::Queue, "Up Next"),
+        (NowPane::Stage, "Stage"),
+        (NowPane::Wall, "Wall"),
+    ];
+    let hover = white(0.06);
     h_flex()
         .gap_1()
         .items_center()
-        .child(tab("np-tab-lyrics", "Lyrics", NowPane::Lyrics, cx))
-        .child(tab("np-tab-stage", "Stage", NowPane::Stage, cx))
-        .child(tab("np-tab-queue", "Up Next", NowPane::Queue, cx))
-        .child(tab("np-tab-wall", "Wall", NowPane::Wall, cx))
+        .children(tabs.into_iter().enumerate().map(|(index, (pane, label))| {
+            let selected = view.now_pane == pane;
+            div()
+                .id(("np-tab", index))
+                .h(px(30.))
+                .px(px(13.))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .cursor_pointer()
+                .when(selected, |tab| tab.bg(white(0.12)))
+                .hover(move |tab| tab.bg(hover))
+                .text_size(px(13.))
+                .text_color(if selected { white(1.0) } else { white(0.55) })
+                .child(label)
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.now_pane = pane;
+                    cx.notify();
+                }))
+                .into_any_element()
+        }))
         .into_any_element()
 }
 
@@ -402,7 +498,7 @@ fn slim_bar(
         .self_center()
         .flex_shrink_0()
         .gap_2()
-        .child(player_bar::progress(snapshot, theme, cx))
+        .child(player_bar::progress_on_dark(snapshot, cx))
         .child(
             h_flex()
                 .w_full()
@@ -420,7 +516,7 @@ fn slim_bar(
                     h_flex()
                         .flex_1()
                         .justify_center()
-                        .child(controls(snapshot, player)),
+                        .child(controls(snapshot, player, theme.primary)),
                 )
                 .child(
                     h_flex().w(px(88.)).justify_end().child(
