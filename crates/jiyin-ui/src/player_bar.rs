@@ -199,22 +199,74 @@ pub(crate) fn progress(
     )
 }
 
-/// The same bar over Now Playing's dark ground.
-pub(crate) fn progress_on_dark(snapshot: &Snapshot, cx: &mut Context<AppView>) -> Div {
-    let on_dark = Hsla::from(Rgba {
-        r: 1.0,
-        g: 1.0,
-        b: 1.0,
-        a: 1.0,
-    });
-    progress_bars(
-        "np-seek-track",
-        snapshot,
-        Hsla { a: 0.18, ..on_dark },
-        Hsla { a: 0.9, ..on_dark },
-        Hsla { a: 0.5, ..on_dark },
-        cx,
-    )
+/// A seek bar alone, as Now Playing draws it under the cover: no clock beside
+/// it, the times in a row of their own.
+pub(crate) fn scrubber_on_dark(
+    snapshot: &Snapshot,
+    height: f32,
+    track_colour: Hsla,
+    fill_colour: Hsla,
+    cx: &mut Context<AppView>,
+) -> Stateful<Div> {
+    let total = snapshot.duration.as_millis() as i64;
+    let position = (snapshot.position.as_millis() as i64).min(total);
+    let ratio = if total > 0 {
+        position as f32 / total as f32
+    } else {
+        0.0
+    };
+    let duration = snapshot.duration;
+    let bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
+    let down_bounds = bounds.clone();
+    let move_bounds = bounds.clone();
+    let paint_bounds = bounds;
+    div()
+        .id("np-scrub")
+        .relative()
+        .w_full()
+        .h(px(height))
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |view, event: &MouseDownEvent, _, _| {
+                if let Some(area) = down_bounds.get() {
+                    seek(view, duration, ratio_at(event.position, area));
+                }
+            }),
+        )
+        .on_mouse_move(cx.listener(move |view, event: &MouseMoveEvent, _, _| {
+            if event.dragging() {
+                if let Some(area) = move_bounds.get() {
+                    seek(view, duration, ratio_at(event.position, area));
+                }
+            }
+        }))
+        .child(
+            div()
+                .w_full()
+                .h(px(4.))
+                .rounded_full()
+                .bg(track_colour)
+                .child(
+                    div()
+                        .h_full()
+                        .rounded_full()
+                        .bg(fill_colour)
+                        .w(relative(ratio)),
+                ),
+        )
+        .child(
+            canvas(
+                move |area, _, _| paint_bounds.set(Some(area)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full(),
+        )
 }
 
 fn progress_bars(

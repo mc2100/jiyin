@@ -38,6 +38,8 @@ pub fn tr(language: Language, key: &'static str) -> &'static str {
         "Wall" => "歌词墙",
         "Nothing queued yet." => "队列还是空的",
         "No lyrics" => "没有歌词",
+        "No lyrics. Enjoy the music." => "没有歌词，享受音乐吧。",
+        "Buffering…" => "缓冲中…",
         "Lyrics will show here." => "歌词会显示在这里。",
         "Songs you like will show here" => "你喜欢的歌曲会出现在这里",
         "No songs" => "暂无歌曲",

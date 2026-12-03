@@ -57,6 +57,12 @@ pub struct AppView {
     pub(crate) now_playing: bool,
     /// Which pane it shows beside its cover.
     pub(crate) now_pane: now_playing::NowPane,
+    /// Where the words are scrolled, and the line they were brought to.
+    pub(crate) now_scroll: ScrollHandle,
+    /// The song the words belong to, so a new one starts over.
+    pub(crate) now_lyric_track: String,
+    /// The line last brought a third of the way down.
+    pub(crate) now_lyric_at: Option<usize>,
     /// What is typed in the search field atop the sidebar.
     pub(crate) search: Entity<InputState>,
     _search_subscription: Subscription,
@@ -214,6 +220,9 @@ impl AppView {
             artist_tab: 0,
             now_playing: false,
             now_pane: now_playing::NowPane::default(),
+            now_scroll: ScrollHandle::new(),
+            now_lyric_track: String::new(),
+            now_lyric_at: None,
             search,
             _search_subscription: subscription,
             generation: 0,
