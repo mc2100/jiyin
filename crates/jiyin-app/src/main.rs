@@ -51,6 +51,11 @@ fn main() {
                 let data_dir = data_dir.clone();
                 move |window, cx| {
                     let handle = window_handle(window);
+                    // The window shows the app's own icon, which the
+                    // executable carries.
+                    if let Some(handle) = handle {
+                        jiyin_platform::set_window_icon(handle);
+                    }
                     // The system's Now Playing shows what plays, and its
                     // buttons drive the player. Where the desktop gives the
                     // app no card, the keyboard's own keys drive it instead.
@@ -143,6 +148,7 @@ fn main() {
                             sources.clone(),
                             player.clone(),
                             data_dir.clone(),
+                            jiyin_platform::system_language(),
                             window,
                             cx,
                         )

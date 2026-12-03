@@ -4,6 +4,8 @@
 //! queue, and `LyricsLayout` will decide how the words are laid out in M6.
 
 use crate::{player_bar, AppView, TOP_BAR_HEIGHT};
+use crate::i18n;
+use crate::settings::Language;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::*;
@@ -57,13 +59,13 @@ pub fn render(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) ->
         .filter(|url| !url.is_empty());
 
     let content = match view.now_pane {
-        NowPane::Stage => stage(&snapshot, &dark, &view.player, cx),
-        NowPane::Wall => wall(&snapshot, &dark, &view.player, cx),
+        NowPane::Stage => stage(&snapshot, &dark, &view.player, view.lang, cx),
+        NowPane::Wall => wall(&snapshot, &dark, &view.player, view.lang, cx),
         NowPane::Lyrics | NowPane::Queue => {
             let title = track
                 .as_ref()
                 .map(|track| track.name.clone())
-                .unwrap_or_else(|| "Nothing playing".into());
+                .unwrap_or_else(|| i18n::tr(view.lang, "Nothing playing").into());
             let artists = track
                 .as_ref()
                 .map(|track| track.artist_names())
@@ -134,8 +136,8 @@ pub fn render(view: &AppView, window: &mut Window, cx: &mut Context<AppView>) ->
                             pane.justify_center()
                         })
                         .child(match view.now_pane {
-                            NowPane::Lyrics => words(&snapshot, &dark, 2, 22., 16.),
-                            _ => queue(&snapshot, &view.player, &dark),
+                            NowPane::Lyrics => words(&snapshot, &dark, view.lang, 2, 22., 16.),
+                            _ => queue(&snapshot, &view.player, &dark, view.lang),
                         }),
                 )
                 .into_any_element()
@@ -315,10 +317,10 @@ fn controls(snapshot: &Snapshot, player: &Player, accent: Hsla) -> AnyElement {
 /// The tabs over the panes, choosing what Now Playing shows.
 fn pane_tabs(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
     let tabs = [
-        (NowPane::Lyrics, "Lyrics"),
-        (NowPane::Queue, "Up Next"),
-        (NowPane::Stage, "Stage"),
-        (NowPane::Wall, "Wall"),
+        (NowPane::Lyrics, view.t("Lyrics")),
+        (NowPane::Queue, view.t("Up Next")),
+        (NowPane::Stage, view.t("Stage")),
+        (NowPane::Wall, view.t("Wall")),
     ];
     let hover = white(0.06);
     h_flex()
@@ -353,6 +355,7 @@ fn stage(
     snapshot: &Snapshot,
     theme: &Theme,
     player: &Player,
+    language: Language,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
     v_flex()
@@ -367,7 +370,7 @@ fn stage(
                 .w_full()
                 .items_center()
                 .justify_center()
-                .child(words(snapshot, theme, 4, 34., 20.)),
+                .child(words(snapshot, theme, language, 4, 34., 20.)),
         )
         .child(slim_bar(snapshot, theme, player, cx))
         .into_any_element()
@@ -378,6 +381,7 @@ fn wall(
     snapshot: &Snapshot,
     theme: &Theme,
     player: &Player,
+    language: Language,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
     v_flex()
@@ -385,7 +389,7 @@ fn wall(
         .min_h_0()
         .w_full()
         .gap_4()
-        .child(wall_heading(snapshot, theme))
+        .child(wall_heading(snapshot, theme, language))
         .child(
             v_flex()
                 .id("np-wall")
@@ -406,11 +410,11 @@ fn wall(
 }
 
 /// The song playing, over the wall: its name and the line sung.
-fn wall_heading(snapshot: &Snapshot, theme: &Theme) -> AnyElement {
+fn wall_heading(snapshot: &Snapshot, theme: &Theme, language: Language) -> AnyElement {
     let track = snapshot.track.as_ref();
     let title = track
         .map(|track| track.name.clone())
-        .unwrap_or_else(|| "Nothing playing".into());
+        .unwrap_or_else(|| i18n::tr(language, "Nothing playing").into());
     let line = snapshot
         .lyrics
         .as_ref()
@@ -539,13 +543,13 @@ fn slim_bar(
 
 /// The whole queue in play order, the track playing marked among the others:
 /// a click plays one there, and the list stays as it is.
-fn queue(snapshot: &Snapshot, player: &Player, theme: &Theme) -> AnyElement {
+fn queue(snapshot: &Snapshot, player: &Player, theme: &Theme, language: Language) -> AnyElement {
     if snapshot.order.is_empty() {
         return div()
             .w_full()
             .text_sm()
             .text_color(theme.muted_foreground)
-            .child("Nothing queued yet.")
+            .child(i18n::tr(language, "Nothing queued yet."))
             .into_any_element();
     }
     let rows: Vec<AnyElement> = snapshot
@@ -659,6 +663,7 @@ fn queue_row(
 fn words(
     snapshot: &Snapshot,
     theme: &Theme,
+    language: Language,
     span: usize,
     singing_size: f32,
     rest_size: f32,
@@ -672,13 +677,13 @@ fn words(
     };
     let Some(lines) = &snapshot.lyrics else {
         return message(if snapshot.lyrics_loaded {
-            "No lyrics"
+            i18n::tr(language, "No lyrics")
         } else {
-            "Lyrics will show here."
+            i18n::tr(language, "Lyrics will show here.")
         });
     };
     if lines.is_empty() {
-        return message("No lyrics");
+        return message(i18n::tr(language, "No lyrics"));
     }
     let at = current_line(lines, snapshot.position);
     let from = at.saturating_sub(span);

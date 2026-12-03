@@ -204,6 +204,63 @@ pub fn pick_folders() -> Vec<String> {
     Vec::new()
 }
 
+/// Gives the window the icon the executable carries, for the task bar, the
+/// switcher and everything else that asks the window what it looks like.
+#[cfg(windows)]
+pub fn set_window_icon(hwnd: isize) {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        LoadIconW, SendMessageW, ICON_BIG, ICON_SMALL, WM_SETICON,
+    };
+    // SAFETY: the window is the app's own, and the icon is a shared resource
+    // that lives as long as the module.
+    unsafe {
+        // 1 is the icon the build script put in the executable.
+        let Ok(icon) = LoadIconW(None, PCWSTR(1 as *const u16)) else {
+            return;
+        };
+        let hwnd = HWND(hwnd as *mut core::ffi::c_void);
+        for size in [ICON_BIG, ICON_SMALL] {
+            SendMessageW(
+                hwnd,
+                WM_SETICON,
+                Some(WPARAM(size as usize)),
+                Some(LPARAM(icon.0 as isize)),
+            );
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn set_window_icon(_hwnd: isize) {}
+
+/// The language the desktop speaks, as a two-letter tag: what the app uses
+/// when the listener leaves the choice to the system.
+#[cfg(windows)]
+pub fn system_language() -> &'static str {
+    use windows::Win32::Globalization::GetUserDefaultUILanguage;
+    // The low byte is the primary language: 0x04 is Chinese, whose UI
+    // language is written as 0x0804 or 0x0404 and so on.
+    match unsafe { GetUserDefaultUILanguage() } & 0xff {
+        0x04 => "zh",
+        _ => "en",
+    }
+}
+
+#[cfg(not(windows))]
+pub fn system_language() -> &'static str {
+    if std::env::var("LANG")
+        .or_else(|_| std::env::var("LC_ALL"))
+        .map(|tag| tag.to_ascii_lowercase().starts_with("zh"))
+        .unwrap_or(false)
+    {
+        "zh"
+    } else {
+        "en"
+    }
+}
+
 /// Hands a target to the system, without waiting for what opens it.
 #[cfg(windows)]
 fn hand_off(target: &std::ffi::OsStr) -> Result<(), String> {

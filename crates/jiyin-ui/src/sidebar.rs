@@ -13,11 +13,15 @@ use jiyin_core::NavItem;
 pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
     let theme = cx.theme().clone();
     let info = &view.infos[view.active];
-    let navigation: Vec<AnyElement> = info
+    let mut navigation: Vec<AnyElement> = info
         .navigation
         .iter()
         .map(|nav| nav_row(view, nav, &theme, cx))
         .collect();
+    // What was last searched for keeps its way back, as MyGo keeps it.
+    if let Some(route) = &view.last_search {
+        navigation.push(search_row(route.clone(), view, &theme, cx));
+    }
     let sources: Vec<AnyElement> = view
         .infos
         .iter()
@@ -67,6 +71,17 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
                         .child(info.name.clone()),
                 ),
         )
+        // Another source is another library, and sits under the name, where
+        // MyGo keeps its switcher, only once there is a choice to make.
+        .when(sources.len() > 1, |column| {
+            column.child(
+                v_flex()
+                    .px(px(14.))
+                    .pb_2()
+                    .gap_1()
+                    .children(sources),
+            )
+        })
         .child(
             div()
                 .px(px(14.))
@@ -82,17 +97,43 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
                 .gap_1()
                 .border_t_1()
                 .border_color(theme.sidebar_border)
-                .child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("Sources"),
-                )
-                .children(sources)
                 .child(settings_row(view, &theme, cx)),
         )
+}
+
+/// The way back to what the last search found.
+fn search_row(
+    route: Route,
+    view: &AppView,
+    theme: &Theme,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
+    let theme = theme.clone();
+    let accent = theme.sidebar_accent;
+    let selected = view.route == route;
+    div()
+        .id("search-results")
+        .h_flex()
+        .w_full()
+        .h(px(34.))
+        .px(px(10.))
+        .gap(px(10.))
+        .items_center()
+        .rounded(theme.radius)
+        .cursor_pointer()
+        .when(selected, |row| row.bg(theme.sidebar_accent))
+        .hover(move |row| row.bg(accent))
+        .text_size(px(13.5))
+        .font_medium()
+        .text_color(if selected {
+            theme.primary
+        } else {
+            theme.sidebar_foreground
+        })
+        .child(Icon::new(IconName::Search).size(px(17.)))
+        .child(div().truncate().child(view.t("Search Results")))
+        .on_click(cx.listener(move |view, _, _, cx| view.go(route.clone(), cx)))
+        .into_any_element()
 }
 
 /// The way to the settings, under the sources.
@@ -120,7 +161,7 @@ fn settings_row(view: &AppView, theme: &Theme, cx: &mut Context<AppView>) -> Any
             theme.sidebar_foreground
         })
         .child(Icon::new(IconName::Settings).size(px(17.)))
-        .child(div().truncate().child("Settings"))
+        .child(div().truncate().child(view.t("Settings")))
         .on_click(cx.listener(|view, _, _, cx| view.go(Route::Settings, cx)))
         .into_any_element()
 }
@@ -136,9 +177,9 @@ fn nav_row(
     };
     let selected = view.route == route;
     let title = if nav.title.is_empty() {
-        route_title(&route).to_string()
+        route_title(view, &route).to_string()
     } else {
-        nav.title.clone()
+        crate::i18n::source_text(view.lang, &nav.title)
     };
     let icon = nav_icon(nav);
     let theme = theme.clone();
@@ -212,16 +253,16 @@ fn route_of(nav: &NavItem) -> Option<Route> {
     }
 }
 
-fn route_title(route: &Route) -> &str {
+fn route_title<'a>(view: &'a AppView, route: &'a Route) -> &'a str {
     match route {
-        Route::Home => "Home",
-        Route::Browse(page) => page,
-        Route::Liked => "Liked",
-        Route::Album(_) => "Album",
-        Route::Artist(_) => "Artist",
-        Route::Playlist(_) => "Playlist",
-        Route::Search { .. } => "Search Results",
-        Route::Settings => "Settings",
+        Route::Home => view.t("Home"),
+        Route::Browse(page) => page.as_str(),
+        Route::Liked => view.t("Liked Songs"),
+        Route::Album(_) => view.t("Album"),
+        Route::Artist(_) => view.t("Artist"),
+        Route::Playlist(_) => view.t("Playlist"),
+        Route::Search { .. } => view.t("Search Results"),
+        Route::Settings => view.t("Settings"),
     }
 }
 

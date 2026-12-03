@@ -3,14 +3,13 @@
 //! `ui_pages.go` draw them.
 
 use crate::home::{album_card, clickable, notice, track_list};
-use crate::AppView;
+use crate::{i18n, AppView};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use jiyin_core::{AlbumPage, ArtistPage, Playlist, Track};
-use jiyin_player::Player;
 
 /// The width of a page's cover and of an artist's round photo.
 const COVER: f32 = 212.0;
@@ -32,11 +31,11 @@ pub fn album(
     if let Some(released) = album.released.as_deref().filter(|date| !date.is_empty()) {
         about.push(released.to_string());
     }
-    about.push(song_count(page.tracks.len()));
+    about.push(i18n::song_count(view.lang, page.tracks.len()));
     let about = about.join(" · ");
     let mut children: Vec<AnyElement> = Vec::new();
     children.push(detail_header(
-        "Album",
+        view.t("Album"),
         &album.name,
         album.image_url.as_deref(),
         false,
@@ -48,7 +47,7 @@ pub fn album(
         theme,
     ));
     if page.tracks.is_empty() {
-        children.push(notice("No songs", theme));
+        children.push(notice(view.t("No songs"), theme));
     } else {
         children.push(track_list(&page.tracks, &view.player, theme));
     }
@@ -64,10 +63,10 @@ pub fn artist(
     let artist = &page.artist;
     let mut about: Vec<String> = Vec::new();
     if !page.tracks.is_empty() {
-        about.push(song_count(page.tracks.len()));
+        about.push(i18n::song_count(view.lang, page.tracks.len()));
     }
     if !page.albums.is_empty() {
-        about.push(album_count(page.albums.len()));
+        about.push(i18n::album_count(view.lang, page.albums.len()));
     }
     let about = about.join(" · ");
     let tab = if page.tracks.is_empty() {
@@ -79,7 +78,7 @@ pub fn artist(
     };
     let mut children: Vec<AnyElement> = Vec::new();
     children.push(detail_header(
-        "Artist",
+        view.t("Artist"),
         &artist.name,
         artist.image_url.as_deref(),
         true,
@@ -94,7 +93,7 @@ pub fn artist(
     // the two: as MyGo heads the list rather than the header.
     let songs = Button::new("tab-songs")
         .ghost()
-        .label("Songs")
+        .label(view.t("Songs"))
         .toggled(tab == 0)
         .on_click(cx.listener(|view, _, _, cx| {
             view.artist_tab = 0;
@@ -102,7 +101,7 @@ pub fn artist(
         }));
     let albums = Button::new("tab-albums")
         .ghost()
-        .label("Albums")
+        .label(view.t("Albums"))
         .toggled(tab == 1)
         .on_click(cx.listener(|view, _, _, cx| {
             view.artist_tab = 1;
@@ -116,7 +115,11 @@ pub fn artist(
                 .text_size(px(19.))
                 .font_bold()
                 .text_color(theme.foreground)
-                .child(if tab == 1 { "Albums" } else { "Songs" }),
+                .child(if tab == 1 {
+                    view.t("Albums")
+                } else {
+                    view.t("Songs")
+                }),
         );
     if !page.tracks.is_empty() && !page.albums.is_empty() {
         list_heading = list_heading
@@ -134,7 +137,7 @@ pub fn artist(
     children.push(list_heading.into_any_element());
     if tab == 1 {
         if page.albums.is_empty() {
-            children.push(notice("No albums", theme));
+            children.push(notice(view.t("No albums"), theme));
         } else {
             let cards: Vec<AnyElement> = page
                 .albums
@@ -151,7 +154,7 @@ pub fn artist(
             children.push(h_flex().flex_wrap().gap_4().children(cards).into_any_element());
         }
     } else if page.tracks.is_empty() {
-        children.push(notice("No songs", theme));
+        children.push(notice(view.t("No songs"), theme));
     } else {
         children.push(track_list(&page.tracks, &view.player, theme));
     }
@@ -168,11 +171,11 @@ pub fn playlist(
     if let Some(owner) = page.owner.as_deref().filter(|owner| !owner.is_empty()) {
         about.push(owner.to_string());
     }
-    about.push(song_count(page.tracks.len()));
+    about.push(i18n::song_count(view.lang, page.tracks.len()));
     let about = about.join(" · ");
     let mut children: Vec<AnyElement> = Vec::new();
     children.push(detail_header(
-        "Playlist",
+        view.t("Playlist"),
         &page.name,
         page.image_url.as_deref(),
         false,
@@ -184,7 +187,7 @@ pub fn playlist(
         theme,
     ));
     if page.tracks.is_empty() {
-        children.push(notice("Songs you like will show here", theme));
+        children.push(notice(view.t("Songs you like will show here"), theme));
     } else {
         children.push(track_list(&page.tracks, &view.player, theme));
     }
@@ -265,18 +268,17 @@ fn detail_header(
                         .text_color(theme.muted_foreground)
                         .child(text.replace('\n', " "))
                 }))
-                .child(play_buttons(tracks, &view.player, theme)),
+                .child(play_buttons(tracks, view)),
         )
         .into_any_element()
 }
 
-fn play_buttons(tracks: &[Track], player: &Player, theme: &Theme) -> AnyElement {
+fn play_buttons(tracks: &[Track], view: &AppView) -> AnyElement {
     let queue = tracks.to_vec();
     let start = crate::first_playable(tracks);
-    let play = player.clone();
+    let play = view.player.clone();
     let shuffle_queue = tracks.to_vec();
-    let shuffle = player.clone();
-    let _ = theme;
+    let shuffle = view.player.clone();
     h_flex()
         .mt(px(10.))
         .gap(px(10.))
@@ -284,31 +286,15 @@ fn play_buttons(tracks: &[Track], player: &Player, theme: &Theme) -> AnyElement 
             Button::new("page-play")
                 .primary()
                 .icon(IconName::Play)
-                .label("Play")
+                .label(view.t("Play"))
                 .on_click(move |_, _, _| play.play_queue(queue.clone(), start)),
         )
         .child(
             Button::new("page-shuffle")
                 .ghost()
                 .icon(IconName::Shuffle)
-                .label("Shuffle")
+                .label(view.t("Shuffle"))
                 .on_click(move |_, _, _| shuffle.play_shuffled(shuffle_queue.clone())),
         )
         .into_any_element()
-}
-
-fn song_count(count: usize) -> String {
-    if count == 1 {
-        "1 song".to_string()
-    } else {
-        format!("{count} songs")
-    }
-}
-
-fn album_count(count: usize) -> String {
-    if count == 1 {
-        "1 album".to_string()
-    } else {
-        format!("{count} albums")
-    }
 }

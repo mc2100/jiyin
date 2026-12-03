@@ -50,3 +50,6 @@ derivative work and is distributed under the same license.
   playback or the page moved — done.
 - M10: a way in — with no music yet, Home asks the local source for folders through the
   desktop's own picker, then shows what it found once it has looked — done.
+- M11: the app in its own colors and words — the icon in the executable, the window and the
+  tray; Chinese or English from Settings, or whatever the system speaks; and the sidebar with
+  its sources under the name, Settings at the foot, and a way back to the last search — done.

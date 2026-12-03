@@ -8,6 +8,7 @@
 mod app_view;
 mod detail;
 mod home;
+mod i18n;
 mod now_playing;
 mod player_bar;
 mod search;
@@ -18,7 +19,7 @@ mod sidebar;
 pub use app_view::AppView;
 pub use app_view::save_session;
 pub(crate) use app_view::{first_playable, PageData};
-pub use settings::{Appearance, Settings};
+pub use settings::{Appearance, Language, Settings};
 
 use gpui_kit::*;
 use jiyin_core::SearchKind;

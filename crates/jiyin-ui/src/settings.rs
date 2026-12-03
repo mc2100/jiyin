@@ -40,11 +40,52 @@ impl Appearance {
     }
 }
 
+/// What the app speaks: English, Chinese, or whatever the system says.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    /// Follow the system.
+    #[default]
+    System,
+    English,
+    Chinese,
+}
+
+impl Language {
+    /// Every language, in the order settings show them.
+    pub const ALL: [Language; 3] = [Language::System, Language::English, Language::Chinese];
+
+    /// What it is called, in the language the app speaks now.
+    pub fn name(self, now: Language) -> &'static str {
+        match (self, now) {
+            (Language::System, Language::Chinese) => "跟随系统",
+            (Language::System, _) => "System",
+            (Language::English, _) => "English",
+            (Language::Chinese, _) => "中文",
+        }
+    }
+
+    /// The language this asks for, given the system's tag.
+    pub fn resolved(self, system: &str) -> Language {
+        match self {
+            Language::System => {
+                if system.to_ascii_lowercase().starts_with("zh") {
+                    Language::Chinese
+                } else {
+                    Language::English
+                }
+            }
+            chosen => chosen,
+        }
+    }
+}
+
 /// The listener's choices, and where they were loaded from.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub appearance: Appearance,
+    pub language: Language,
     /// Where they are kept; not a choice of the listener's.
     #[serde(skip)]
     path: Option<PathBuf>,
@@ -105,5 +146,21 @@ mod tests {
         // A choice of the listener's stands, whatever the system says.
         assert_eq!(Appearance::Light.mode(true), ThemeMode::Light);
         assert_eq!(Appearance::Dark.mode(false), ThemeMode::Dark);
+    }
+
+    #[test]
+    fn the_language_is_kept_as_it_is_written() {
+        let settings: Settings =
+            serde_json::from_str(r#"{"appearance":"dark","language":"chinese"}"#)
+                .expect("settings");
+        assert_eq!(settings.language, Language::Chinese);
+        // Left to the system, it asks the system.
+        assert_eq!(
+            Language::System.resolved("zh-Hans-CN"),
+            Language::Chinese
+        );
+        assert_eq!(Language::System.resolved("en-GB"), Language::English);
+        // A choice stands whatever the system speaks.
+        assert_eq!(Language::English.resolved("zh"), Language::English);
     }
 }

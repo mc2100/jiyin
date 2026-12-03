@@ -1,7 +1,8 @@
 //! The player bar: what is playing, the controls, the progress through it and
 //! the volume. The bar is scrubbed by pressing or dragging on it.
 
-use crate::{artwork, clock, AppView, PLAYER_BAR_HEIGHT};
+use crate::settings::Language;
+use crate::{artwork, clock, i18n, AppView, PLAYER_BAR_HEIGHT};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -41,7 +42,7 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
                             view.now_playing = true;
                             cx.notify();
                         }))
-                        .child(track_info(snapshot.track.as_ref(), &theme)),
+                        .child(track_info(snapshot.track.as_ref(), &theme, view.lang)),
                 )
                 .child(
                     v_flex()
@@ -123,7 +124,7 @@ fn transport(snapshot: &Snapshot, view: &AppView) -> AnyElement {
         .into_any_element()
 }
 
-fn track_info(track: Option<&Track>, theme: &Theme) -> Div {
+fn track_info(track: Option<&Track>, theme: &Theme, language: Language) -> Div {
     let picture = track
         .and_then(|track| track.album.image_url.as_deref())
         .filter(|url| !url.is_empty())
@@ -150,7 +151,10 @@ fn track_info(track: Option<&Track>, theme: &Theme) -> Div {
         });
     let (title, subtitle) = match track {
         Some(track) => (track.name.clone(), track.artist_names()),
-        None => ("Nothing playing".into(), String::new()),
+        None => (
+            i18n::tr(language, "Nothing playing").to_string(),
+            String::new(),
+        ),
     };
     h_flex()
         .w_full()

@@ -1,5 +1,7 @@
 /target
 /.tmp
+# The built app, kept beside the project for opening it by hand.
+/jiyin.exe
 **/*.rs.bk
 .DS_Store
 *.log

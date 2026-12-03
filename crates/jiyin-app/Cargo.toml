@@ -18,3 +18,6 @@ jiyin-platform.workspace = true
 jiyin-speech.workspace = true
 jiyin-ui.workspace = true
 raw-window-handle = "0.6"
+
+[build-dependencies]
+winresource = "0.1"

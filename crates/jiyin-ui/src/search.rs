@@ -2,7 +2,7 @@
 //! what it found, as `ui_search.go` shows it.
 
 use crate::home::{album_card, card, clickable, notice, track_list};
-use crate::{AppView, Route};
+use crate::{i18n, AppView, Route};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::*;
 use gpui_kit::*;
@@ -15,36 +15,39 @@ pub fn render(
     cx: &mut Context<AppView>,
 ) -> AnyElement {
     let Route::Search { query, kind } = &view.route else {
-        return notice("Nothing found", theme);
+        return notice(view.t("Nothing found"), theme);
     };
     let kind = *kind;
     let source = &view.sources[view.active];
-    let mut kinds: Vec<(SearchKind, &'static str)> = vec![(SearchKind::Tracks, "Songs")];
+    let mut kinds: Vec<(SearchKind, &'static str)> = vec![(SearchKind::Tracks, view.t("Songs"))];
     if source.can("artist") {
-        kinds.push((SearchKind::Artists, "Artists"));
+        kinds.push((SearchKind::Artists, view.t("Artists")));
     }
     if source.can("album") {
-        kinds.push((SearchKind::Albums, "Albums"));
+        kinds.push((SearchKind::Albums, view.t("Albums")));
     }
     if source.can("playlist") {
-        kinds.push((SearchKind::Playlists, "Playlists"));
+        kinds.push((SearchKind::Playlists, view.t("Playlists")));
     }
     if source.can("show") {
-        kinds.push((SearchKind::Shows, "Podcasts"));
+        kinds.push((SearchKind::Shows, view.t("Podcasts")));
     }
 
     let mut children: Vec<AnyElement> = Vec::new();
-    children.push(
-        crate::home::heading(
-            Some(format!("“{query}”")),
-            Some(if kind == SearchKind::Tracks && !result.tracks.is_empty() {
-                format!("Search · {}", song_count(result.tracks.len()))
-            } else {
-                "Search".to_string()
-            }),
-            theme,
-        ),
-    );
+    children.push(crate::home::heading(
+        Some(format!("“{query}”")),
+        Some(if kind == SearchKind::Tracks && !result.tracks.is_empty() {
+            format!(
+                "{} · {}",
+                view.t("Search"),
+                i18n::song_count(view.lang, result.tracks.len())
+            )
+        } else {
+            view.t("Search").to_string()
+        }),
+        theme,
+        view.lang,
+    ));
     if kinds.len() > 1 {
         let tabs: Vec<Button> = kinds
             .iter()
@@ -66,14 +69,14 @@ pub fn render(
     let found: AnyElement = match kind {
         SearchKind::Tracks => {
             if result.tracks.is_empty() {
-                notice("Nothing found", theme)
+                notice(view.t("Nothing found"), theme)
             } else {
                 track_list(&result.tracks, &view.player, theme)
             }
         }
         SearchKind::Artists => {
             if result.artists.is_empty() {
-                notice("Nothing found", theme)
+                notice(view.t("Nothing found"), theme)
             } else {
                 let cards: Vec<AnyElement> = result
                     .artists
@@ -103,7 +106,7 @@ pub fn render(
         }
         SearchKind::Albums => {
             if result.albums.is_empty() {
-                notice("Nothing found", theme)
+                notice(view.t("Nothing found"), theme)
             } else {
                 let cards: Vec<AnyElement> = result
                     .albums
@@ -126,7 +129,7 @@ pub fn render(
         }
         SearchKind::Playlists => {
             if result.playlists.is_empty() {
-                notice("Nothing found", theme)
+                notice(view.t("Nothing found"), theme)
             } else {
                 let cards: Vec<AnyElement> = result
                     .playlists
@@ -156,7 +159,7 @@ pub fn render(
         }
         SearchKind::Shows => {
             if result.shows.is_empty() {
-                notice("Nothing found", theme)
+                notice(view.t("Nothing found"), theme)
             } else {
                 let cards: Vec<AnyElement> = result
                     .shows
@@ -184,10 +187,3 @@ pub fn render(
     v_flex().gap_6().children(children).into_any_element()
 }
 
-fn song_count(count: usize) -> String {
-    if count == 1 {
-        "1 song".to_string()
-    } else {
-        format!("{count} songs")
-    }
-}

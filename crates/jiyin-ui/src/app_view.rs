@@ -1,8 +1,8 @@
 //! The window's state and its content pane: which source is showing, which
 //! page, and what the source answered for it.
 
-use crate::settings::{Appearance, Settings};
-use crate::{home, now_playing, player_bar, sidebar, Route, TOP_BAR_HEIGHT};
+use crate::settings::{Appearance, Language, Settings};
+use crate::{home, i18n, now_playing, player_bar, sidebar, Route, TOP_BAR_HEIGHT};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -69,6 +69,12 @@ pub struct AppView {
     _session_saver: Task<()>,
     /// The listener's choices, such as how the windows look.
     pub(crate) settings: Settings,
+    /// The language the app speaks now: the listener's, or the system's.
+    pub(crate) lang: Language,
+    /// What the system speaks, as the desktop told the app when it started.
+    system_language: &'static str,
+    /// The search last made, which the sidebar keeps a way back to.
+    pub(crate) last_search: Option<Route>,
     _appearance: Subscription,
     /// The text settings sources asked for.
     pub(crate) setting_inputs: Vec<SettingInput>,
@@ -82,6 +88,7 @@ impl AppView {
         sources: Vec<Arc<dyn Source>>,
         player: Player,
         data_dir: PathBuf,
+        system_language: &'static str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -89,6 +96,7 @@ impl AppView {
         let session_path = data_dir.join("session.json");
         let saved_session = restore_session(&player, &session_path);
         let settings = Settings::load(&data_dir);
+        let lang = settings.language.resolved(system_language);
         // Asked once: drawing a page must not reach into a plugin.
         let infos: Vec<Info> = sources.iter().map(|source| source.info()).collect();
         // As the system goes light or dark, so does the app, if it was told
@@ -98,15 +106,10 @@ impl AppView {
                 view.apply_appearance(window, cx);
             }
         });
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
-        let subscription = cx.subscribe_in(&search, window, |view, state, event, _, cx| {
-            if matches!(event, InputEvent::PressEnter { .. }) {
-                let query = state.read(cx).value().trim().to_string();
-                if !query.is_empty() {
-                    view.search(query, cx);
-                }
-            }
+        let search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(i18n::tr(lang, "Search"))
         });
+        let subscription = subscribe_search(&search, window, cx);
         // Every text setting a source asks for gets a field of its own,
         // filled in with what the source has.
         let mut setting_inputs = Vec::new();
@@ -219,6 +222,9 @@ impl AppView {
             saved_session,
             _session_saver: saver,
             settings,
+            lang,
+            system_language,
+            last_search: None,
             _appearance: appearance,
             setting_inputs,
             _setting_inputs: setting_subscriptions,
@@ -293,6 +299,37 @@ impl AppView {
             .ok();
         })
         .detach();
+    }
+
+    /// A word of the app's own, in the language it speaks now.
+    pub(crate) fn t(&self, key: &'static str) -> &'static str {
+        i18n::tr(self.lang, key)
+    }
+
+    /// Takes the listener's choice of language, and keeps it for next run.
+    pub fn set_language(
+        &mut self,
+        language: Language,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.settings.language == language {
+            return;
+        }
+        self.settings.language = language;
+        self.settings.save();
+        self.lang = language.resolved(self.system_language);
+        // The field is written in the language too: it is made again, keeping
+        // what was typed.
+        let value = self.search.read(cx).value().to_string();
+        let lang = self.lang;
+        self.search = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(value)
+                .placeholder(i18n::tr(lang, "Search"))
+        });
+        self._search_subscription = subscribe_search(&self.search, window, cx);
+        cx.notify();
     }
 
     /// Takes the listener's choice of look, and keeps it for the next run.
@@ -439,6 +476,8 @@ impl AppView {
             _ => SearchKind::Tracks,
         };
         let route = Route::Search { query, kind };
+        // Kept for the sidebar's way back to what was found.
+        self.last_search = Some(route.clone());
         if route == self.route {
             self.load(cx);
             cx.notify();
@@ -563,6 +602,23 @@ fn write_session_file(path: &Path, json: &str) -> bool {
     }
     let part = path.with_extension("json.part");
     std::fs::write(&part, json).is_ok() && std::fs::rename(&part, path).is_ok()
+}
+
+/// Pressing enter in the search field asks the source, and shows what it
+/// found.
+fn subscribe_search(
+    search: &Entity<InputState>,
+    window: &mut Window,
+    cx: &mut Context<AppView>,
+) -> Subscription {
+    cx.subscribe_in(search, window, |view, state, event, _, cx| {
+        if matches!(event, InputEvent::PressEnter { .. }) {
+            let query = state.read(cx).value().trim().to_string();
+            if !query.is_empty() {
+                view.search(query, cx);
+            }
+        }
+    })
 }
 
 /// The colors of the app, as `paletteFor` in `ui_kit.go` reads them: the

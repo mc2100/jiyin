@@ -3,7 +3,7 @@
 //! it needs, such as the server it reads from.
 
 use crate::home::heading;
-use crate::settings::Appearance;
+use crate::settings::{Appearance, Language};
 use crate::AppView;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
@@ -14,13 +14,22 @@ use jiyin_core::{Info, Setting};
 
 pub(crate) fn render(view: &AppView, theme: &Theme, cx: &mut Context<AppView>) -> AnyElement {
     let mut children: Vec<AnyElement> = vec![
-        heading(Some("Settings".into()), None, theme),
+        heading(Some(view.t("Settings").into()), None, theme, view.lang),
         section(
-            "Appearance",
-            "Light, dark, or whatever the system is set to.",
+            view.t("Appearance"),
+            view.t("Light, dark, or whatever the system is set to."),
             h_flex()
                 .gap_2()
                 .children(Appearance::ALL.map(|appearance| choice(view, appearance, cx)))
+                .into_any_element(),
+            theme,
+        ),
+        section(
+            view.t("Language"),
+            view.t("The language the app speaks."),
+            h_flex()
+                .gap_2()
+                .children(Language::ALL.map(|language| language_choice(view, language, cx)))
                 .into_any_element(),
             theme,
         ),
@@ -52,12 +61,28 @@ fn choice(view: &AppView, appearance: Appearance, cx: &mut Context<AppView>) -> 
         "appearance-{}",
         appearance.name()
     )))
-    .label(appearance.name())
+    .label(crate::i18n::tr(view.lang, appearance.name()))
     .when(selected, |button| button.primary())
     .when(!selected, |button| button.ghost())
     .on_click(cx.listener(move |view, _, window, cx| {
         view.set_appearance(appearance, window, cx)
     }))
+    .into_any_element()
+}
+
+/// One language, to take or to see is already taken.
+fn language_choice(view: &AppView, language: Language, cx: &mut Context<AppView>) -> AnyElement {
+    let selected = view.settings.language == language;
+    Button::new(SharedString::from(format!(
+        "language-{}",
+        language.name(Language::English)
+    )))
+    .label(language.name(view.lang))
+    .when(selected, |button| button.primary())
+    .when(!selected, |button| button.ghost())
+    .on_click(
+        cx.listener(move |view, _, window, cx| view.set_language(language, window, cx)),
+    )
     .into_any_element()
 }
 
@@ -128,7 +153,7 @@ fn boolean_control(
     let key = setting.key.clone();
     let on = view.sources[index].setting(&key) == "true";
     Button::new(SharedString::from(format!("setting-{index}-{key}")))
-        .label(if on { "On" } else { "Off" })
+        .label(if on { view.t("On") } else { view.t("Off") })
         .when(on, |button| button.primary())
         .when(!on, |button| button.ghost())
         .on_click(cx.listener(move |view, _, _, cx| {

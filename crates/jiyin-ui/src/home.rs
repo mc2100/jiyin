@@ -1,6 +1,7 @@
 //! The content pane: the page the route names, as the source answered it.
 //! Sections of songs play; cards open the page of what they show.
 
+use crate::settings::Language;
 use crate::{
     artwork, clock, detail, search, AppView, PageData, Route, PAGE_PAD, PLAYER_BAR_HEIGHT,
     TOP_BAR_HEIGHT,
@@ -27,7 +28,7 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
         Some(PageData::Artist(page)) => children.push(detail::artist(page, view, &theme, cx)),
         Some(PageData::Playlist(page)) => children.push(detail::playlist(page, view, &theme, cx)),
         Some(PageData::Search(result)) => children.push(search::render(result, view, &theme, cx)),
-        None if view.loading => children.push(notice("Loading…", &theme)),
+        None if view.loading => children.push(notice(view.t("Loading…"), &theme)),
         None if !view.error.is_empty() => children.push(notice(&view.error, &theme)),
         None => {}
     }
@@ -57,22 +58,33 @@ fn browse_children(
     cx: &mut Context<AppView>,
     children: &mut Vec<AnyElement>,
 ) {
-    children.push(heading(page.title.clone(), page.subtitle.clone(), theme));
+    let title = if view.route == Route::Liked {
+        Some(view.t("Liked Songs").to_string())
+    } else {
+        page.title
+            .as_deref()
+            .map(|title| crate::i18n::source_text(view.lang, title))
+    };
+    let subtitle = page
+        .subtitle
+        .as_deref()
+        .map(|subtitle| crate::i18n::source_text(view.lang, subtitle));
+    children.push(heading(title, subtitle, theme, view.lang));
     for section in &page.sections {
         children.push(section_view(section, view, theme, cx));
     }
     if page.sections.is_empty() {
-        children.push(notice("Nothing here yet.", theme));
+        children.push(notice(view.t("Nothing here yet."), theme));
         // A source that takes in folders of its own asks for them here, so
         // the first run has a way in.
         if view.sources[view.active].can("addMusic") {
             children.push(if view.scanning_music {
-                notice("Looking for music…", theme)
+                notice(view.t("Looking for music…"), theme)
             } else {
                 Button::new("add-music")
                     .primary()
                     .icon(IconName::Folder)
-                    .label("Add music folders")
+                    .label(view.t("Add music folders"))
                     .on_click(cx.listener(|view, _, _, cx| view.add_music(cx)))
                     .into_any_element()
             });
@@ -84,6 +96,7 @@ pub(crate) fn heading(
     title: Option<String>,
     subtitle: Option<String>,
     theme: &Theme,
+    language: Language,
 ) -> AnyElement {
     v_flex()
         .gap(px(6.))
@@ -99,7 +112,9 @@ pub(crate) fn heading(
                 .text_size(px(30.))
                 .font_bold()
                 .text_color(theme.foreground)
-                .child(title.unwrap_or_else(|| "Home".into())),
+                .child(
+                    title.unwrap_or_else(|| crate::i18n::tr(language, "Home").to_string()),
+                ),
         )
         .into_any_element()
 }
@@ -123,13 +138,13 @@ fn section_view(
                         .text_size(px(19.))
                         .font_bold()
                         .text_color(theme.foreground)
-                        .child(title.clone()),
+                        .child(crate::i18n::source_text(view.lang, title)),
                 )
                 .children(more.map(|page| {
                     let route = Route::Browse(page);
                     Button::new(SharedString::from(format!("more-{title}")))
                         .text()
-                        .label("See All")
+                        .label(view.t("See All"))
                         .on_click(cx.listener(move |view, _, _, cx| view.go(route.clone(), cx)))
                 }))
                 .into_any_element(),
