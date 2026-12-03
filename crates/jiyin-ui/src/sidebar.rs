@@ -162,7 +162,7 @@ fn settings_row(view: &AppView, theme: &Theme, cx: &mut Context<AppView>) -> Any
         })
         .child(Icon::new(IconName::Settings).size(px(17.)))
         .child(div().truncate().child(view.t("Settings")))
-        .on_click(cx.listener(|view, _, _, cx| view.go(Route::Settings, cx)))
+        .on_click(cx.listener(|view, _, _, cx| view.open_settings(cx)))
         .into_any_element()
 }
 

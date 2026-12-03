@@ -87,6 +87,9 @@ pub struct AppView {
     _setting_inputs: Vec<Subscription>,
     /// Why a setting would not be kept, if one would not.
     pub(crate) settings_error: String,
+    /// The settings window, once it is opened, to bring it back rather than
+    /// open another.
+    settings_window: Option<AnyWindowHandle>,
 }
 
 impl AppView {
@@ -238,6 +241,7 @@ impl AppView {
             setting_inputs,
             _setting_inputs: setting_subscriptions,
             settings_error: String::new(),
+            settings_window: None,
         };
         view.apply_appearance(window, cx);
         view.load(cx);
@@ -355,6 +359,44 @@ impl AppView {
         self.settings.save();
         self.apply_appearance(window, cx);
         cx.notify();
+    }
+
+    /// Shows the settings in a window of their own, as MyGo does, or brings
+    /// that window back if it is already open.
+    pub(crate) fn open_settings(&mut self, cx: &mut Context<Self>) {
+        if let Some(handle) = self.settings_window {
+            if handle
+                .update(cx, |_, window, _| window.activate_window())
+                .is_ok()
+            {
+                return;
+            }
+            self.settings_window = None;
+        }
+        let app = cx.entity();
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(780.), px(640.)),
+                cx,
+            )),
+            window_min_size: Some(size(px(640.), px(420.))),
+            titlebar: Some(TitlebarOptions {
+                title: Some(i18n::tr(self.lang, "Settings").into()),
+                appears_transparent: true,
+                traffic_light_position: None,
+            }),
+            app_owns_titlebar_drag: true,
+            ..WindowOptions::default()
+        };
+        // The window reads the app's own settings and writes them through it,
+        // so both windows always show what was chosen.
+        let opened = gpui_kit::open_window(options, cx, move |_window, cx| {
+            cx.new(|cx| crate::settings_window::SettingsWindow::new(app.clone(), cx))
+        });
+        if let Ok((handle, _)) = opened {
+            self.settings_window = Some(handle);
+        }
     }
 
     /// Keeps where playback is, if it moved since last kept.

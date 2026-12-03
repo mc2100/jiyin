@@ -10,6 +10,7 @@ pub fn tr(language: Language, key: &'static str) -> &'static str {
     }
     match key {
         "Settings" => "设置",
+        "General" => "通用",
         "Sources" => "来源",
         "Search" => "搜索",
         "Home" => "首页",

@@ -14,6 +14,7 @@ mod player_bar;
 mod search;
 mod settings;
 mod settings_page;
+mod settings_window;
 mod sidebar;
 
 pub use app_view::AppView;
