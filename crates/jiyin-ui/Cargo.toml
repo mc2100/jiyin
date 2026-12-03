@@ -13,3 +13,4 @@ jiyin-core.workspace = true
 jiyin-player.workspace = true
 url.workspace = true
 jiyin-lyrics.workspace = true
+serde_json.workspace = true

@@ -11,6 +11,7 @@ use jiyin_core::{
     AlbumPage, ArtistPage, Browse, Playlist, SearchKind, SearchResult, Section, Source, Track,
 };
 use jiyin_player::Player;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,15 +48,23 @@ pub struct AppView {
     /// Which ask is the latest, for an older answer not to land.
     pub(crate) generation: u64,
     _ticker: Task<()>,
+    /// Where playback is kept, and the text last kept there.
+    session_path: PathBuf,
+    saved_session: String,
+    _session_saver: Task<()>,
 }
 
 impl AppView {
     pub fn new(
         sources: Vec<Arc<dyn Source>>,
         player: Player,
+        data_dir: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // Where playback was left, paused until asked to play again.
+        let session_path = data_dir.join("session.json");
+        let saved_session = restore_session(&player, &session_path);
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
         let subscription = cx.subscribe_in(&search, window, |view, state, event, _, cx| {
             if matches!(event, InputEvent::PressEnter { .. }) {
@@ -70,6 +79,16 @@ impl AppView {
                 .timer(Duration::from_millis(250))
                 .await;
             if this.update(cx, |_, cx| cx.notify()).is_err() {
+                break;
+            }
+        });
+        // As MyGo keeps it: a while after playback moved on, and again every
+        // while as it plays, in case the app does not get to quit.
+        let saver = cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_secs(30))
+                .await;
+            if this.update(cx, |view, _| view.keep_session()).is_err() {
                 break;
             }
         });
@@ -90,9 +109,28 @@ impl AppView {
             _search_subscription: subscription,
             generation: 0,
             _ticker: ticker,
+            session_path,
+            saved_session,
+            _session_saver: saver,
         };
         view.load(cx);
         view
+    }
+
+    /// Keeps where playback is, if it moved since last kept.
+    fn keep_session(&mut self) {
+        let Some(session) = self.player.session() else {
+            return;
+        };
+        let Ok(json) = serde_json::to_string(&session) else {
+            return;
+        };
+        if json == self.saved_session {
+            return;
+        }
+        if write_session_file(&self.session_path, &json) {
+            self.saved_session = json;
+        }
     }
 
     pub fn player(&self) -> &Player {
@@ -242,6 +280,40 @@ pub(crate) fn first_playable(tracks: &[Track]) -> usize {
         .iter()
         .position(|track| !track.unavailable)
         .unwrap_or(0)
+}
+
+/// Picks up where playback was left, and answers what was read, so it is not
+/// written back unchanged.
+fn restore_session(player: &Player, path: &Path) -> String {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return String::new();
+    };
+    let Ok(session) = serde_json::from_str::<jiyin_player::Session>(&text) else {
+        return String::new();
+    };
+    player.restore(session);
+    text
+}
+
+/// Keeps where playback is as the app quits, for the next run to pick up.
+pub fn save_session(player: &Player, path: &Path) {
+    let Some(session) = player.session() else {
+        return;
+    };
+    let Ok(json) = serde_json::to_string(&session) else {
+        return;
+    };
+    write_session_file(path, &json);
+}
+
+/// Writes the session where it is kept, whole or not at all: a run cut short
+/// while writing finds the one before rather than half of this one.
+fn write_session_file(path: &Path, json: &str) -> bool {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let part = path.with_extension("json.part");
+    std::fs::write(&part, json).is_ok() && std::fs::rename(&part, path).is_ok()
 }
 
 impl Render for AppView {

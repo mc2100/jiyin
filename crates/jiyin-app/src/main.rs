@@ -13,7 +13,7 @@ fn main() {
     let Some(_instance) = jiyin_platform::single_instance() else {
         return;
     };
-    let app = jiyin_app::App::load(data_dir.join("plugins"), data_dir);
+    let app = jiyin_app::App::load(data_dir.join("plugins"), data_dir.clone());
     let sources = app.sources.clone();
     let player = app.player.clone();
     // The keyboard's play keys drive the same player the window does, held
@@ -30,11 +30,27 @@ fn main() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            // Where playback is goes with the app as it quits.
+            let quit_player = player.clone();
+            let quit_path = data_dir.join("session.json");
+            std::mem::forget(cx.on_app_quit(move |_| {
+                jiyin_ui::save_session(&quit_player, &quit_path);
+                async {}
+            }));
             gpui_kit::open_window(WindowOptions::default(), cx, {
                 let sources = sources.clone();
                 let player = player.clone();
+                let data_dir = data_dir.clone();
                 move |window, cx| {
-                    cx.new(|cx| jiyin_ui::AppView::new(sources.clone(), player.clone(), window, cx))
+                    cx.new(|cx| {
+                        jiyin_ui::AppView::new(
+                            sources.clone(),
+                            player.clone(),
+                            data_dir.clone(),
+                            window,
+                            cx,
+                        )
+                    })
                 }
             })
             .expect("Failed to open the window");

@@ -18,6 +18,7 @@ mod search;
 mod sidebar;
 
 pub use app_view::AppView;
+pub use app_view::save_session;
 pub(crate) use app_view::{first_playable, PageData};
 
 use gpui_kit::*;
