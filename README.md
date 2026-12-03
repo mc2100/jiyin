@@ -36,5 +36,7 @@ derivative work and is distributed under the same license.
   done.
 - M4: Now Playing — the view and its panes: lyrics, Up Next, the stage over the whole pane,
   and the cover wall — done.
-- M5: platform integration.
+- M5: platform integration — one copy at a time, the keyboard's media keys, the system's Now
+  Playing, the tray with its icon and menu, closing to the tray, and keeping where playback was
+  left — done.
 - M6: extension points and theming.
