@@ -39,6 +39,8 @@ pub struct AppView {
     pub(crate) artist_tab: usize,
     /// The Now Playing page covers the window.
     pub(crate) now_playing: bool,
+    /// Which pane it shows beside its cover.
+    pub(crate) now_pane: now_playing::NowPane,
     /// What is typed in the search field atop the sidebar.
     pub(crate) search: Entity<InputState>,
     _search_subscription: Subscription,
@@ -83,6 +85,7 @@ impl AppView {
             forward: Vec::new(),
             artist_tab: 0,
             now_playing: false,
+            now_pane: now_playing::NowPane::default(),
             search,
             _search_subscription: subscription,
             generation: 0,

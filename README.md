@@ -34,6 +34,7 @@ derivative work and is distributed under the same license.
 - M3: main interface on GPUI Kit — the window, sidebar with search, home, browse, album,
   artist, playlist and search pages, and a player bar scrubbed and turned up by dragging —
   done.
-- M4: Now Playing and stage.
+- M4: Now Playing — the view and its panes (lyrics, Up Next), then the stage and the cover
+  wall.
 - M5: platform integration.
 - M6: extension points and theming.
