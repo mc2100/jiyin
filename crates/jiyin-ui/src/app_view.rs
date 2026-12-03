@@ -16,6 +16,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A source's text setting, and the field the listener types it in.
+pub(crate) struct SettingInput {
+    pub source: usize,
+    pub key: String,
+    pub input: Entity<InputState>,
+}
+
 /// What a source answered for the page showing.
 pub(crate) enum PageData {
     Browse(Browse),
@@ -56,6 +63,11 @@ pub struct AppView {
     /// The listener's choices, such as how the windows look.
     pub(crate) settings: Settings,
     _appearance: Subscription,
+    /// The text settings sources asked for.
+    pub(crate) setting_inputs: Vec<SettingInput>,
+    _setting_inputs: Vec<Subscription>,
+    /// Why a setting would not be kept, if one would not.
+    pub(crate) settings_error: String,
 }
 
 impl AppView {
@@ -86,6 +98,53 @@ impl AppView {
                 }
             }
         });
+        // Every text setting a source asks for gets a field of its own,
+        // filled in with what the source has.
+        let mut setting_inputs = Vec::new();
+        let mut setting_subscriptions = Vec::new();
+        for (index, source) in sources.iter().enumerate() {
+            for setting in source.info().settings {
+                let kind = setting.kind.as_deref().unwrap_or("text");
+                if kind != "text" && kind != "password" {
+                    continue;
+                }
+                let masked = kind == "password";
+                let value = source.setting(&setting.key);
+                let placeholder = setting
+                    .help
+                    .clone()
+                    .filter(|help| !help.is_empty())
+                    .unwrap_or_else(|| setting.key.clone());
+                let input = cx.new(|cx| {
+                    let mut state = InputState::new(window, cx)
+                        .default_value(value)
+                        .placeholder(placeholder);
+                    if masked {
+                        state.set_masked(true, window, cx);
+                    }
+                    state
+                });
+                let key = setting.key.clone();
+                setting_subscriptions.push(cx.subscribe_in(
+                    &input,
+                    window,
+                    move |view, state, event, _, cx| {
+                        if matches!(
+                            event,
+                            InputEvent::PressEnter { .. } | InputEvent::Blur
+                        ) {
+                            let value = state.read(cx).value().to_string();
+                            view.save_setting(index, &key, &value, cx);
+                        }
+                    },
+                ));
+                setting_inputs.push(SettingInput {
+                    source: index,
+                    key: setting.key,
+                    input,
+                });
+            }
+        }
         let ticker = cx.spawn(async move |this, cx| loop {
             cx.background_executor()
                 .timer(Duration::from_millis(250))
@@ -126,6 +185,9 @@ impl AppView {
             _session_saver: saver,
             settings,
             _appearance: appearance,
+            setting_inputs,
+            _setting_inputs: setting_subscriptions,
+            settings_error: String::new(),
         };
         view.apply_appearance(window, cx);
         view.load(cx);
@@ -140,6 +202,33 @@ impl AppView {
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         );
         Theme::change(self.settings.appearance.mode(system_is_dark), Some(window), cx);
+    }
+
+    /// The field of a source's text setting, if it has one.
+    pub(crate) fn setting_input(&self, source: usize, key: &str) -> Option<&Entity<InputState>> {
+        self.setting_inputs
+            .iter()
+            .find(|field| field.source == source && field.key == key)
+            .map(|field| &field.input)
+    }
+
+    /// Keeps what the listener chose for a source's setting, and says if the
+    /// source would not take it.
+    pub(crate) fn save_setting(
+        &mut self,
+        source: usize,
+        key: &str,
+        value: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if self.sources[source].setting(key) == value {
+            return;
+        }
+        match self.sources[source].set_setting(key, value) {
+            Ok(()) => self.settings_error.clear(),
+            Err(error) => self.settings_error = error.reason_text().to_string(),
+        }
+        cx.notify();
     }
 
     /// Takes the listener's choice of look, and keeps it for the next run.

@@ -1,13 +1,9 @@
 //! The views: what MyGo Music's `internal/app` draws, on GPUI Kit.
 //!
 //! M3 brings the window itself: the sidebar of sources and their navigation,
-//! the page it opens with, and the player bar under it. What is still to come
-//! is called out where it would go:
-//!
-//! * search, album, artist, playlist and station pages — M3, next slice;
-//! * the Now Playing page, lyrics and the stage — M4;
-//! * tray, media keys and notifications — M5;
-//! * themes, layout and player bar items from extensions — M6.
+//! the page it opens with, and the player bar under it. M5 added the tray and
+//! the system's Now Playing. M6 adds the look the listener chooses, and the
+//! settings a source asks for, which is how a plugin is set up.
 
 mod app_view;
 mod detail;

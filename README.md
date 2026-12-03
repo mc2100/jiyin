@@ -39,4 +39,5 @@ derivative work and is distributed under the same license.
 - M5: platform integration — one copy at a time, the keyboard's media keys, the system's Now
   Playing, the tray with its icon and menu, closing to the tray, and keeping where playback was
   left — done.
-- M6: extension points and theming.
+- M6: extension points and theming — light, dark or the system's look, kept between runs, and
+  the settings each source asks for, so a plugin can be set up in the app — done.

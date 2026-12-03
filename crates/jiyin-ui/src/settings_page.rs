@@ -1,29 +1,48 @@
 //! The settings page: what the listener chose, as `ui_settings.go` shows it.
+//! A source brings settings of its own, which is how a plugin asks for what
+//! it needs, such as the server it reads from.
 
 use crate::home::heading;
 use crate::settings::Appearance;
 use crate::AppView;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use jiyin_core::{Info, Setting};
 
 pub(crate) fn render(view: &AppView, theme: &Theme, cx: &mut Context<AppView>) -> AnyElement {
-    v_flex()
-        .gap_6()
-        .child(heading(Some("Settings".into()), None, theme))
-        .child(section(
+    let mut children: Vec<AnyElement> = vec![
+        heading(Some("Settings".into()), None, theme),
+        section(
             "Appearance",
             "Light, dark, or whatever the system is set to.",
             h_flex()
                 .gap_2()
-                .children(
-                    Appearance::ALL.map(|appearance| choice(view, appearance, cx)),
-                )
+                .children(Appearance::ALL.map(|appearance| choice(view, appearance, cx)))
                 .into_any_element(),
             theme,
-        ))
-        .into_any_element()
+        ),
+    ];
+    if !view.settings_error.is_empty() {
+        children.push(
+            div()
+                .text_sm()
+                .text_color(theme.danger)
+                .child(view.settings_error.clone())
+                .into_any_element(),
+        );
+    }
+    // What each source needs, in the source's own words, translated by it.
+    for (index, source) in view.sources.iter().enumerate() {
+        let info = source.info();
+        if info.settings.is_empty() {
+            continue;
+        }
+        children.push(source_block(view, index, &info, theme, cx));
+    }
+    v_flex().gap_8().children(children).into_any_element()
 }
 
 /// One appearance, to take or to see is already taken.
@@ -36,19 +55,123 @@ fn choice(view: &AppView, appearance: Appearance, cx: &mut Context<AppView>) -> 
     .label(appearance.name())
     .when(selected, |button| button.primary())
     .when(!selected, |button| button.ghost())
-    .on_click(
-        cx.listener(move |view, _, window, cx| view.set_appearance(appearance, window, cx)),
-    )
+    .on_click(cx.listener(move |view, _, window, cx| {
+        view.set_appearance(appearance, window, cx)
+    }))
     .into_any_element()
 }
 
-/// A choice's name and what it means, with the control to take it.
-fn section(
-    title: &str,
-    detail: &str,
-    control: AnyElement,
+/// A source's settings, under its name.
+fn source_block(
+    view: &AppView,
+    index: usize,
+    info: &Info,
     theme: &Theme,
+    cx: &mut Context<AppView>,
 ) -> AnyElement {
+    let rows: Vec<AnyElement> = info
+        .settings
+        .iter()
+        .map(|setting| setting_row(view, index, setting, theme, cx))
+        .collect();
+    v_flex()
+        .gap_3()
+        .child(
+            div()
+                .text_lg()
+                .font_semibold()
+                .text_color(theme.foreground)
+                .child(info.name.clone()),
+        )
+        .children(rows)
+        .into_any_element()
+}
+
+/// What a setting is, what it means, and the control for it.
+fn setting_row(
+    view: &AppView,
+    index: usize,
+    setting: &Setting,
+    theme: &Theme,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
+    let control = match setting.kind.as_deref().unwrap_or("text") {
+        "boolean" => boolean_control(view, index, setting, cx),
+        "select" => select_control(view, index, setting, cx),
+        _ => text_control(view, index, setting),
+    };
+    let mut detail = setting.help.clone().unwrap_or_default();
+    if let Some(link) = &setting.link {
+        if !detail.is_empty() {
+            detail.push_str(" · ");
+        }
+        detail.push_str(link);
+    }
+    section(&setting.label, &detail, control, theme)
+}
+
+/// A text or password setting, in the field made for it.
+fn text_control(view: &AppView, index: usize, setting: &Setting) -> AnyElement {
+    match view.setting_input(index, &setting.key) {
+        Some(input) => Input::new(input).w(px(240.)).into_any_element(),
+        None => div().into_any_element(),
+    }
+}
+
+/// A setting that is on or off.
+fn boolean_control(
+    view: &AppView,
+    index: usize,
+    setting: &Setting,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
+    let key = setting.key.clone();
+    let on = view.sources[index].setting(&key) == "true";
+    Button::new(SharedString::from(format!("setting-{index}-{key}")))
+        .label(if on { "On" } else { "Off" })
+        .when(on, |button| button.primary())
+        .when(!on, |button| button.ghost())
+        .on_click(cx.listener(move |view, _, _, cx| {
+            let value = if on { "false" } else { "true" };
+            view.save_setting(index, &key, value, cx)
+        }))
+        .into_any_element()
+}
+
+/// A setting chosen from its options, each shown by its own label.
+fn select_control(
+    view: &AppView,
+    index: usize,
+    setting: &Setting,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
+    let current = view.sources[index].setting(&setting.key);
+    let key = setting.key.clone();
+    let options: Vec<AnyElement> = setting
+        .options
+        .iter()
+        .enumerate()
+        .map(|(position, option)| {
+            let selected = current == option.value;
+            let value = option.value.clone();
+            let key = key.clone();
+            Button::new(SharedString::from(format!(
+                "setting-{index}-{key}-{position}"
+            )))
+            .label(option.label.clone())
+            .when(selected, |button| button.primary())
+            .when(!selected, |button| button.ghost())
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.save_setting(index, &key, &value, cx)
+            }))
+            .into_any_element()
+        })
+        .collect();
+    h_flex().gap_1().children(options).into_any_element()
+}
+
+/// A choice's name and what it means, with the control to take it.
+fn section(title: &str, detail: &str, control: AnyElement, theme: &Theme) -> AnyElement {
     h_flex()
         .items_center()
         .gap_6()
