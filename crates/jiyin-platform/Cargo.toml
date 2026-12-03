@@ -9,3 +9,11 @@ publish.workspace = true
 
 [dependencies]
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Media",
+    "Win32_Foundation",
+    "Win32_System_WinRT",
+] }
+

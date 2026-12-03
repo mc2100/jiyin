@@ -3900,6 +3900,7 @@ dependencies = [
  "jiyin-plugin",
  "jiyin-speech",
  "jiyin-ui",
+ "raw-window-handle",
 ]
 
 [[package]]
@@ -3932,6 +3933,9 @@ dependencies = [
 [[package]]
 name = "jiyin-platform"
 version = "0.1.0"
+dependencies = [
+ "windows 0.62.2",
+]
 
 [[package]]
 name = "jiyin-player"
@@ -3987,6 +3991,7 @@ dependencies = [
  "jiyin-core",
  "jiyin-lyrics",
  "jiyin-player",
+ "serde_json",
  "url",
 ]
 

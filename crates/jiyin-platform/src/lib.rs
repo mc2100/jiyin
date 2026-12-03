@@ -2,8 +2,10 @@
 //!
 //! One copy of the app at a time is real now, and so is handing what the
 //! listener asks for to the system: a page to their browser, a file or folder
-//! to what opens it, and a file to its folder. The tray, the media keys and
-//! what plays in the system's Now Playing fill in with the rest of M5.
+//! to what opens it, and a file to its folder. The system's Now Playing shows
+//! what plays, with its buttons coming back as media keys; where it cannot be
+//! had, the keyboard's own keys stand in. The tray fills in with the rest of
+//! M5.
 
 use std::path::{Path, PathBuf};
 
@@ -279,6 +281,207 @@ pub fn media_keys(handler: impl Fn(MediaKey) + Send + 'static) -> Option<MediaKe
     }
 }
 
+/// What the system's Now Playing shows of what plays, and where it is.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NowPlayingInfo {
+    /// Whether anything plays at all: false clears the card.
+    pub active: bool,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    /// False while paused.
+    pub playing: bool,
+    pub position: std::time::Duration,
+    pub duration: std::time::Duration,
+}
+
+/// The system's Now Playing card for one window: what plays shows there, and
+/// the card's buttons come back as [`MediaKey`]s.
+///
+/// [`NowPlaying::new`] answers None where the desktop does not give the app a
+/// card: playback goes on, just without one.
+pub struct NowPlaying {
+    #[cfg(windows)]
+    session: card::Session,
+}
+
+impl NowPlaying {
+    /// Takes the system's Now Playing for the window `handle`, with its
+    /// buttons sent to `handler`.
+    pub fn new(handle: isize, handler: impl Fn(MediaKey) + Send + 'static) -> Option<Self> {
+        // Without a window there is nothing for the card to belong to.
+        if handle == 0 {
+            return None;
+        }
+        #[cfg(windows)]
+        {
+            let session = card::Session::attach(handle, Box::new(handler))?;
+            return Some(Self { session });
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = handler;
+            None
+        }
+    }
+
+    /// Shows `now` in the card, or clears it when nothing plays.
+    pub fn show(&mut self, now: &NowPlayingInfo) {
+        #[cfg(windows)]
+        self.session.show(now);
+        #[cfg(not(windows))]
+        {
+            let _ = now;
+        }
+    }
+}
+
+#[cfg(windows)]
+mod card {
+    use super::{MediaKey, NowPlayingInfo};
+    use std::time::Duration;
+    use windows::core::HSTRING;
+    use windows::Foundation::{TimeSpan, TypedEventHandler};
+    use windows::Media::{
+        MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls,
+        SystemMediaTransportControlsButton, SystemMediaTransportControlsButtonPressedEventArgs,
+        SystemMediaTransportControlsTimelineProperties,
+    };
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::WinRT::{
+        RoInitialize, ISystemMediaTransportControlsInterop, RO_INIT_SINGLETHREADED,
+    };
+
+    /// The unit the system keeps time in: a hundred nanoseconds.
+    fn ticks(time: Duration) -> i64 {
+        (time.as_nanos() / 100) as i64
+    }
+
+    /// What the card says apart from where playback is, so the card is told
+    /// again only when this changes.
+    #[derive(PartialEq)]
+    struct Caption {
+        active: bool,
+        title: String,
+        artist: String,
+        album: String,
+    }
+
+    pub(super) struct Session {
+        controls: SystemMediaTransportControls,
+        /// Made where WinRT was first asked for, so where playback moves it
+        /// only needs to be filled in.
+        timeline: Option<SystemMediaTransportControlsTimelineProperties>,
+        caption: Option<Caption>,
+    }
+
+    impl Session {
+        pub(super) fn attach(handle: isize, handler: Box<dyn Fn(MediaKey) + Send>) -> Option<Self> {
+            // The UI thread may already have asked; asking again is harmless.
+            unsafe {
+                let _ = RoInitialize(RO_INIT_SINGLETHREADED);
+            }
+            let interop: ISystemMediaTransportControlsInterop = windows::core::factory::<
+                SystemMediaTransportControls,
+                ISystemMediaTransportControlsInterop,
+            >()
+            .ok()?;
+            let controls: SystemMediaTransportControls = unsafe {
+                interop
+                    .GetForWindow(HWND(handle as *mut core::ffi::c_void))
+                    .ok()?
+            };
+            // What the app can do, and nothing it cannot.
+            let _ = controls.SetIsEnabled(true);
+            let _ = controls.SetIsPlayEnabled(true);
+            let _ = controls.SetIsPauseEnabled(true);
+            let _ = controls.SetIsNextEnabled(true);
+            let _ = controls.SetIsPreviousEnabled(true);
+            let _ = controls.SetIsStopEnabled(false);
+            let pressed = TypedEventHandler::<
+                SystemMediaTransportControls,
+                SystemMediaTransportControlsButtonPressedEventArgs,
+            >::new(move |_, args| {
+                if let Some(args) = args.as_ref() {
+                    if let Ok(button) = args.Button() {
+                        let key = if button == SystemMediaTransportControlsButton::Play
+                            || button == SystemMediaTransportControlsButton::Pause
+                        {
+                            Some(MediaKey::PlayPause)
+                        } else if button == SystemMediaTransportControlsButton::Next {
+                            Some(MediaKey::Next)
+                        } else if button == SystemMediaTransportControlsButton::Previous {
+                            Some(MediaKey::Previous)
+                        } else {
+                            None
+                        };
+                        if let Some(key) = key {
+                            handler(key);
+                        }
+                    }
+                }
+                Ok(())
+            });
+            // The system holds the handler for as long as it is registered.
+            let _ = controls.ButtonPressed(&pressed);
+            Some(Self {
+                controls,
+                timeline: SystemMediaTransportControlsTimelineProperties::new().ok(),
+                caption: None,
+            })
+        }
+
+        pub(super) fn show(&mut self, now: &NowPlayingInfo) {
+            let _ = self.controls.SetPlaybackStatus(if !now.active {
+                MediaPlaybackStatus::Closed
+            } else if now.playing {
+                MediaPlaybackStatus::Playing
+            } else {
+                MediaPlaybackStatus::Paused
+            });
+
+            let caption = Caption {
+                active: now.active,
+                title: now.title.clone(),
+                artist: now.artist.clone(),
+                album: now.album.clone(),
+            };
+            if self.caption.as_ref() != Some(&caption) {
+                self.caption = Some(caption);
+                if let Ok(updater) = self.controls.DisplayUpdater() {
+                    if now.active {
+                        let _ = updater.SetType(MediaPlaybackType::Music);
+                        if let Ok(music) = updater.MusicProperties() {
+                            let _ = music.SetTitle(&HSTRING::from(now.title.as_str()));
+                            let _ = music.SetArtist(&HSTRING::from(now.artist.as_str()));
+                            let _ = music.SetAlbumTitle(&HSTRING::from(now.album.as_str()));
+                        }
+                    } else {
+                        let _ = updater.ClearAll();
+                    }
+                    let _ = updater.Update();
+                }
+            }
+
+            if now.active && now.duration > Duration::ZERO {
+                if let Some(timeline) = &self.timeline {
+                    let end = TimeSpan {
+                        Duration: ticks(now.duration),
+                    };
+                    let _ = timeline.SetStartTime(TimeSpan { Duration: 0 });
+                    let _ = timeline.SetEndTime(end);
+                    let _ = timeline.SetMinSeekTime(TimeSpan { Duration: 0 });
+                    let _ = timeline.SetMaxSeekTime(end);
+                    let _ = timeline.SetPosition(TimeSpan {
+                        Duration: ticks(now.position.min(now.duration)),
+                    });
+                    let _ = self.controls.UpdateTimelineProperties(timeline);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(windows)]
 mod keys {
     use super::{MediaKey, MediaKeys};
@@ -403,5 +606,11 @@ mod tests {
         // Whether this desktop gives them up depends on what else runs; taking
         // them and letting them go must not hang either way.
         drop(media_keys(|_| {}));
+    }
+
+    #[test]
+    fn a_card_needs_a_window() {
+        // Zero is no window: there is no card to ask for.
+        assert!(NowPlaying::new(0, |_| {}).is_none());
     }
 }

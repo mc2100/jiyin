@@ -16,16 +16,6 @@ fn main() {
     let app = jiyin_app::App::load(data_dir.join("plugins"), data_dir.clone());
     let sources = app.sources.clone();
     let player = app.player.clone();
-    // The keyboard's play keys drive the same player the window does, held
-    // until the app quits.
-    let _media_keys = {
-        let player = player.clone();
-        jiyin_platform::media_keys(move |key| match key {
-            jiyin_platform::MediaKey::PlayPause => player.toggle_play(),
-            jiyin_platform::MediaKey::Next => player.next(),
-            jiyin_platform::MediaKey::Previous => player.prev(),
-        })
-    };
     gpui_kit::application()
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
@@ -42,6 +32,56 @@ fn main() {
                 let player = player.clone();
                 let data_dir = data_dir.clone();
                 move |window, cx| {
+                    // The system's Now Playing shows what plays, and its
+                    // buttons drive the player. Where the desktop gives the
+                    // app no card, the keyboard's own keys drive it instead.
+                    let card = window_handle(window).and_then(|handle| {
+                        jiyin_platform::NowPlaying::new(handle, {
+                            let player = player.clone();
+                            move |key| match key {
+                                jiyin_platform::MediaKey::PlayPause => player.toggle_play(),
+                                jiyin_platform::MediaKey::Next => player.next(),
+                                jiyin_platform::MediaKey::Previous => player.prev(),
+                            }
+                        })
+                    });
+                    match card {
+                        Some(mut card) => {
+                            let player = player.clone();
+                            // Follows what plays from off the UI thread, twice
+                            // a second.
+                            std::thread::Builder::new()
+                                .name("jiyin-now-playing".into())
+                                .spawn(move || loop {
+                                    std::thread::sleep(std::time::Duration::from_millis(500));
+                                    let snapshot = player.snapshot();
+                                    let track = snapshot.track.as_ref();
+                                    card.show(&jiyin_platform::NowPlayingInfo {
+                                        active: track.is_some(),
+                                        title: track.map(|t| t.name.clone()).unwrap_or_default(),
+                                        artist: track
+                                            .map(|t| t.artist_names())
+                                            .unwrap_or_default(),
+                                        album: track
+                                            .map(|t| t.album.name.clone())
+                                            .unwrap_or_default(),
+                                        playing: snapshot.playing,
+                                        position: snapshot.position,
+                                        duration: snapshot.duration,
+                                    });
+                                })
+                                .ok();
+                        }
+                        None => {
+                            // Held for the app's life, which is the process's.
+                            let player = player.clone();
+                            std::mem::forget(jiyin_platform::media_keys(move |key| match key {
+                                jiyin_platform::MediaKey::PlayPause => player.toggle_play(),
+                                jiyin_platform::MediaKey::Next => player.next(),
+                                jiyin_platform::MediaKey::Previous => player.prev(),
+                            }));
+                        }
+                    }
                     cx.new(|cx| {
                         jiyin_ui::AppView::new(
                             sources.clone(),
@@ -55,4 +95,21 @@ fn main() {
             })
             .expect("Failed to open the window");
         });
+}
+
+/// The window's handle as the desktop knows it, for the system's Now Playing.
+#[cfg(windows)]
+fn window_handle(window: &gpui_kit::Window) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    // `Window` has a handle of the app's own, so the desktop's is asked for
+    // by its trait.
+    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+        _ => None,
+    }
+}
+
+#[cfg(not(windows))]
+fn window_handle(_window: &gpui_kit::Window) -> Option<isize> {
+    None
 }
