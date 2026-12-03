@@ -41,3 +41,10 @@ derivative work and is distributed under the same license.
   left — done.
 - M6: extension points and theming — light, dark or the system's look, kept between runs, and
   the settings each source asks for, so a plugin can be set up in the app — done.
+- M7: the window drawn as MyGo draws it — the desktop's title bar gone, the window's buttons
+  along the page's top strip and the sidebar's head dragging the window, settings kept off the
+  UI thread, and each source introduced once rather than every frame — done.
+- M8: MyGo's palette and player — the sidebar, cards and headings at MyGo's measurements, the
+  player bar floating over the page at 84, and Now Playing its own dark room — done.
+- M9: Now Playing's window buttons over its dark ground, and the window drawn only when
+  playback or the page moved — done.
