@@ -1,6 +1,7 @@
 //! The window's state and its content pane: which source is showing, which
 //! page, and what the source answered for it.
 
+use crate::settings::{Appearance, Settings};
 use crate::{home, now_playing, player_bar, sidebar, Route};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -52,6 +53,9 @@ pub struct AppView {
     session_path: PathBuf,
     saved_session: String,
     _session_saver: Task<()>,
+    /// The listener's choices, such as how the windows look.
+    pub(crate) settings: Settings,
+    _appearance: Subscription,
 }
 
 impl AppView {
@@ -65,6 +69,14 @@ impl AppView {
         // Where playback was left, paused until asked to play again.
         let session_path = data_dir.join("session.json");
         let saved_session = restore_session(&player, &session_path);
+        let settings = Settings::load(&data_dir);
+        // As the system goes light or dark, so does the app, if it was told
+        // to follow it.
+        let appearance = cx.observe_window_appearance(window, |view, window, cx| {
+            if view.settings.appearance == Appearance::System {
+                view.apply_appearance(window, cx);
+            }
+        });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
         let subscription = cx.subscribe_in(&search, window, |view, state, event, _, cx| {
             if matches!(event, InputEvent::PressEnter { .. }) {
@@ -112,9 +124,38 @@ impl AppView {
             session_path,
             saved_session,
             _session_saver: saver,
+            settings,
+            _appearance: appearance,
         };
+        view.apply_appearance(window, cx);
         view.load(cx);
         view
+    }
+
+    /// Puts the app in the light or the dark the listener chose, or the one
+    /// the system is in.
+    fn apply_appearance(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let system_is_dark = matches!(
+            window.appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        );
+        Theme::change(self.settings.appearance.mode(system_is_dark), Some(window), cx);
+    }
+
+    /// Takes the listener's choice of look, and keeps it for the next run.
+    pub fn set_appearance(
+        &mut self,
+        appearance: Appearance,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.settings.appearance == appearance {
+            return;
+        }
+        self.settings.appearance = appearance;
+        self.settings.save();
+        self.apply_appearance(window, cx);
+        cx.notify();
     }
 
     /// Keeps where playback is, if it moved since last kept.
@@ -218,6 +259,13 @@ impl AppView {
 
     /// Asks the source for the page, off the UI thread.
     fn load(&mut self, cx: &mut Context<Self>) {
+        // The settings are the app's own, not a page a source answers.
+        if self.route == Route::Settings {
+            self.loading = false;
+            self.page = None;
+            self.error.clear();
+            return;
+        }
         self.generation += 1;
         let generation = self.generation;
         self.loading = true;
@@ -271,6 +319,8 @@ fn load_page(source: &dyn Source, route: &Route) -> Result<PageData, String> {
             .search(query, *kind, 0)
             .map(PageData::Search)
             .map_err(reason),
+        // Never asked of a source: the settings have no page to fetch.
+        Route::Settings => Err("the settings are not a page of the source".into()),
     }
 }
 

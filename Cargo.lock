@@ -3991,6 +3991,7 @@ dependencies = [
  "jiyin-core",
  "jiyin-lyrics",
  "jiyin-player",
+ "serde",
  "serde_json",
  "url",
 ]

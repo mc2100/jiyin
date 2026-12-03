@@ -15,11 +15,14 @@ mod home;
 mod now_playing;
 mod player_bar;
 mod search;
+mod settings;
+mod settings_page;
 mod sidebar;
 
 pub use app_view::AppView;
 pub use app_view::save_session;
 pub(crate) use app_view::{first_playable, PageData};
+pub use settings::{Appearance, Settings};
 
 use gpui_kit::*;
 use jiyin_core::SearchKind;
@@ -65,6 +68,8 @@ pub enum Route {
     Playlist(String),
     /// What a source found for a query, of one kind.
     Search { query: String, kind: SearchKind },
+    /// The listener's choices: how the app looks.
+    Settings,
 }
 
 /// The colors of the app, light and dark, from `ui_kit.go`.

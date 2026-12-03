@@ -87,8 +87,38 @@ pub fn render(view: &AppView, cx: &mut Context<AppView>) -> Div {
                         .text_color(theme.muted_foreground)
                         .child("Sources"),
                 )
-                .children(sources),
+                .children(sources)
+                .child(settings_row(view, &theme, cx)),
         )
+}
+
+/// The way to the settings, under the sources.
+fn settings_row(view: &AppView, theme: &Theme, cx: &mut Context<AppView>) -> AnyElement {
+    let selected = view.route == Route::Settings;
+    let theme = theme.clone();
+    let accent = theme.sidebar_accent;
+    div()
+        .id("settings")
+        .h_flex()
+        .w_full()
+        .h(px(32.))
+        .px_2()
+        .gap_2()
+        .items_center()
+        .rounded(theme.radius)
+        .cursor_pointer()
+        .when(selected, |row| row.bg(theme.sidebar_accent))
+        .hover(move |row| row.bg(accent))
+        .text_sm()
+        .text_color(if selected {
+            theme.sidebar_accent_foreground
+        } else {
+            theme.sidebar_foreground
+        })
+        .child(Icon::new(IconName::Settings))
+        .child(div().truncate().child("Settings"))
+        .on_click(cx.listener(|view, _, _, cx| view.go(Route::Settings, cx)))
+        .into_any_element()
 }
 
 fn nav_row(
@@ -185,6 +215,7 @@ fn route_title(route: &Route) -> &str {
         Route::Artist(_) => "Artist",
         Route::Playlist(_) => "Playlist",
         Route::Search { .. } => "Search Results",
+        Route::Settings => "Settings",
     }
 }
 

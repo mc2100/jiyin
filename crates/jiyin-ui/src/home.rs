@@ -14,6 +14,10 @@ use jiyin_player::Player;
 pub fn render(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
     let theme = cx.theme().clone();
     let mut children: Vec<AnyElement> = Vec::new();
+    // The settings come from the app, not from a source.
+    if view.route == Route::Settings {
+        children.push(crate::settings_page::render(view, &theme, cx));
+    }
     match &view.page {
         Some(PageData::Browse(page)) => browse_children(page, view, &theme, cx, &mut children),
         Some(PageData::Album(page)) => children.push(detail::album(page, view, &theme, cx)),
